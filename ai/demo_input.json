@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "profile": {
+    "age": 24,
+    "sex": "male",
+    "height_cm": 170,
+    "weight_kg": 72,
+    "target_weight_kg": 65,
+    "goal": "fat loss",
+    "goal_timeline_weeks": 16,
+    "activity_level": "lightly_active",
+    "occupation_or_study": "software developer",
+    "work_or_study_hours_per_day": 8,
+    "work_or_study_schedule": {
+      "days": ["monday", "tuesday", "wednesday", "thursday", "friday"],
+      "start_time": "09:00",
+      "end_time": "17:00",
+      "work_style": "mostly_sitting"
+    },
+    "dietary_preferences": ["halal"],
+    "dietary_restrictions": [],
+    "food_allergies": [],
+    "medication_allergies": [],
+    "medical_history": [],
+    "family_history": [],
+    "current_medications": [],
+    "supplements": [],
+    "injuries_or_limitations": [],
+    "pregnancy_or_postpartum_status": "not_applicable",
+    "smoking_status": "non_smoker",
+    "alcohol_frequency": "none",
+    "budget_level": "medium",
+    "country": "Indonesia"
+  },
+  "daily_context": {
+    "date": "2026-09-23",
+    "timezone": "Asia/Jakarta",
+    "meals": [
+      {
+        "meal_type": "lunch",
+        "time": "12:30",
+        "items": ["nasi putih", "ayam goreng", "sambal"],
+        "estimated_portion": "1 porsi sedang",
+        "notes": "kulit ayam belum dikonfirmasi"
+      }
+    ],
+    "hydration_liters": 1.0,
+    "available_minutes": 30,
+    "preferred_workout_time": "19:00",
+    "schedule_blocks": [
+      {
+        "start_time": "09:00",
+        "end_time": "17:00",
+        "label": "kerja",
+        "intensity": "sedentary"
+      },
+      {
+        "start_time": "19:00",
+        "end_time": "19:30",
+        "label": "waktu latihan tersedia"
+      }
+    ],
+    "sleep_last_night": {
+      "hours": 6.5,
+      "quality_score_1_to_10": 6,
+      "bedtime": "00:30",
+      "wake_time": "07:00"
+    },
+    "energy_level": 6,
+    "stress_level": 5,
+    "hunger_level": 6,
+    "pain_level": 0,
+    "symptoms_today": [],
+    "exercise_context": {
+      "current_frequency_per_week": 1,
+      "experience_level": "beginner",
+      "available_equipment": ["bodyweight", "exercise_mat"],
+      "preferred_activities": ["walking", "bodyweight_training"],
+      "disliked_activities": [],
+      "safe_training_days": ["monday", "wednesday", "friday"]
+    },
+    "nutrition_targets": {
+      "daily_calorie_target_kcal": null,
+      "protein_target_g": null,
+      "meals_per_day_preference": 3,
+      "cooking_access": "basic_kitchen",
+      "budget_note": "makanan rumahan Indonesia"
+    },
+    "recent_progress": {
+      "weight_kg_7_day_average": 72.1,
+      "weight_kg_30_day_average": null,
+      "average_steps_per_day": 4500,
+      "workouts_last_7_days": 1,
+      "average_sleep_hours_7_days": 6.7,
+      "adherence_score_1_to_10": 6
+    }
+  },
+  "privacy": {
+    "health_data_consent": true,
+    "share_with_clinician": false,
+    "data_retention_preference": "session_only"
+  }
+}
