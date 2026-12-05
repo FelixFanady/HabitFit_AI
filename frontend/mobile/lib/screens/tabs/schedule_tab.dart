@@ -20,6 +20,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
   void initState() {
     super.initState();
     _selectedDate = DateTime.now();
+    widget.store.ensureAgendaWindow();
   }
 
   int get _monthIndex => _selectedDate.month - 1;
@@ -418,53 +419,64 @@ class _ScheduleTabState extends State<ScheduleTab> {
               ),
             )
           else
-            ...items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.timeLabel,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: HabitFitColors.primaryOrange,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.title,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
+            SizedBox(
+              height: 280,
+              child: ListView.separated(
+                itemCount: items.length,
+                padding: EdgeInsets.zero,
+                physics: const ClampingScrollPhysics(),
+                separatorBuilder: (_, __) =>
+                    const Divider(color: HabitFitColors.border, height: 1),
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.timeLabel,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: HabitFitColors.primaryOrange,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            item.subtitle,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: HabitFitColors.textSecondary,
-                            ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item.subtitle,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: HabitFitColors.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                        Icon(
+                          item.isCompleted
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: item.isCompleted
+                              ? HabitFitColors.nutrition
+                              : HabitFitColors.border,
+                        ),
+                      ],
                     ),
-                    Icon(
-                      item.isCompleted
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: item.isCompleted
-                          ? HabitFitColors.nutrition
-                          : HabitFitColors.border,
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
         ],

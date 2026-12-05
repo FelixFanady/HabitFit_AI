@@ -91,6 +91,86 @@ class HabitFitStore extends ChangeNotifier {
     ),
   ];
 
+  /// Ensures the calendar always has a rolling two-week agenda window.
+  void ensureAgendaWindow() {
+    final today = _dateOnly(DateTime.now());
+    final horizon = today.add(const Duration(days: 14));
+    final latestDate = agendas.isEmpty
+        ? today.subtract(const Duration(days: 1))
+        : agendas
+              .map((item) => item.agendaDate)
+              .reduce((latest, date) => date.isAfter(latest) ? date : latest);
+
+    // Extend the window when it is empty or the remaining range is almost over.
+    if (latestDate.isAfter(today.add(const Duration(days: 3)))) return;
+
+    var nextDate = latestDate.isBefore(today)
+        ? today
+        : latestDate.add(const Duration(days: 1));
+    var sequence = 0;
+    while (!nextDate.isAfter(horizon)) {
+      _addGeneratedDailyAgendas(nextDate, sequence);
+      sequence++;
+      nextDate = nextDate.add(const Duration(days: 1));
+    }
+    notifyListeners();
+  }
+
+  DateTime _dateOnly(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+
+  void _addGeneratedDailyAgendas(DateTime date, int sequence) {
+    final dateKey =
+        '${date.year}${date.month.toString().padLeft(2, '0')}'
+        '${date.day.toString().padLeft(2, '0')}';
+    final templates = [
+      (
+        time: '06.00',
+        title: 'Jogging ringan',
+        subtitle: '30 menit · Latihan pagi',
+        agent: AgentDomain.fitness,
+      ),
+      (
+        time: '12.00',
+        title: 'Makan siang',
+        subtitle: 'Menu rendah asam',
+        agent: AgentDomain.nutrition,
+      ),
+      (
+        time: '15.30',
+        title: 'Camilan ringan',
+        subtitle: 'Pisang atau biskuit gandum',
+        agent: AgentDomain.medical,
+      ),
+      (
+        time: '18.30',
+        title: 'Makan malam',
+        subtitle: 'Porsi seimbang sebelum 19.30',
+        agent: AgentDomain.nutrition,
+      ),
+      (
+        time: '22.00',
+        title: 'Bersiap tidur',
+        subtitle: 'Matikan gadget 30 menit awal',
+        agent: AgentDomain.behavioral,
+      ),
+    ];
+
+    for (var index = 0; index < templates.length; index++) {
+      final template = templates[index];
+      agendas.add(
+        AgendaItem(
+          id: 'generated_${dateKey}_${sequence}_$index',
+          agendaDate: date,
+          timeLabel: template.time,
+          title: template.title,
+          subtitle: template.subtitle,
+          agent: template.agent,
+        ),
+      );
+    }
+  }
+
   List<MealLog> loggedMeals = [
     const MealLog(
       id: 'm1',
