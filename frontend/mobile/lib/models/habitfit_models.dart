@@ -204,15 +204,17 @@ class MealLog {
   final double proteinG;
   final String safetyStatus; // 'safe' | 'caution' | 'veto'
   final String? note;
+  final DateTime loggedAt;
 
-  const MealLog({
+  MealLog({
     required this.id,
     required this.name,
     required this.caloriesKcal,
     required this.proteinG,
     this.safetyStatus = 'safe',
     this.note,
-  });
+    DateTime? loggedAt,
+  }) : loggedAt = loggedAt ?? DateTime.now();
 }
 
 class RecommendedMeal {

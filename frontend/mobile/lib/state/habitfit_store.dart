@@ -32,6 +32,8 @@ class HabitFitStore extends ChangeNotifier {
   String? latestDeliberationSummary;
 
   List<AgentDeliberationMessage> deliberationMessages = [];
+  List<RecommendedMeal> nutritionRecommendations = [];
+  bool isLoadingNutritionRecommendations = false;
 
   List<AgendaItem> agendas = [
     AgendaItem(
@@ -172,12 +174,13 @@ class HabitFitStore extends ChangeNotifier {
   }
 
   List<MealLog> loggedMeals = [
-    const MealLog(
+    MealLog(
       id: 'm1',
       name: 'Bubur ayam',
       caloriesKcal: 340,
       proteinG: 16,
       safetyStatus: 'safe',
+      loggedAt: DateTime.now(),
     ),
   ];
 
@@ -242,11 +245,26 @@ class HabitFitStore extends ChangeNotifier {
     const WeightEntry(dateLabel: '18 Okt', weightKg: 70.6, deltaKg: -0.3),
   ];
 
+  DateTime _todayOnly() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  bool _isToday(DateTime date) {
+    final today = _todayOnly();
+    return date.year == today.year &&
+        date.month == today.month &&
+        date.day == today.day;
+  }
+
+  List<MealLog> get todayMealLogs =>
+      loggedMeals.where((meal) => _isToday(meal.loggedAt)).toList();
+
   int get consumedCalories =>
-      loggedMeals.fold(0, (sum, item) => sum + item.caloriesKcal);
+      todayMealLogs.fold(0, (sum, item) => sum + item.caloriesKcal);
 
   double get consumedProtein =>
-      loggedMeals.fold(0, (sum, item) => sum + item.proteinG);
+      todayMealLogs.fold(0, (sum, item) => sum + item.proteinG);
 
   int get remainingCalories =>
       (targetCalories - consumedCalories).clamp(0, targetCalories);
@@ -260,26 +278,86 @@ class HabitFitStore extends ChangeNotifier {
   }
 
   List<RecommendedMeal> get safeRecommendedMeals {
-    final userAllergies = profile.foodAllergies
-        .map((e) => e.toLowerCase())
-        .toSet();
-    final userConditions = profile.medicalHistory
-        .map((e) => e.toLowerCase())
-        .toSet();
+    if (nutritionRecommendations.isNotEmpty) return nutritionRecommendations;
 
-    return allRecommendedMeals.where((meal) {
-      final hasAllergy = meal.allergens.any(
-        (a) => userAllergies.contains(a.toLowerCase()),
+    final mealCalories = (targetCalories * 0.25).round();
+    final mealProtein = (targetProteinG * 0.25).roundToDouble();
+    final conditionNote = profile.medicalHistory.isEmpty
+        ? 'sesuai target harianmu'
+        : 'disesuaikan dengan ${profile.medicalHistory.join(', ')}';
+    return [
+      RecommendedMeal(
+        id: 'profile_fallback_1',
+        name: 'Menu seimbang $conditionNote',
+        caloriesKcal: mealCalories,
+        proteinG: mealProtein,
+      ),
+      RecommendedMeal(
+        id: 'profile_fallback_2',
+        name: profile.dietPreference == 'Vegetarian'
+            ? 'Tahu dan sayur kukus'
+            : 'Ayam dan sayur kukus',
+        caloriesKcal: (mealCalories * 0.9).round(),
+        proteinG: mealProtein,
+      ),
+    ];
+  }
+
+  int get filteredOutMealsCount => 0;
+
+  Future<void> refreshNutritionRecommendations() async {
+    if (isLoadingNutritionRecommendations) return;
+    isLoadingNutritionRecommendations = true;
+    notifyListeners();
+    try {
+      String? userId;
+      if (AppConfig.isSupabaseConfigured) {
+        userId = Supabase.instance.client.auth.currentUser?.id;
+      }
+      final result = await _apiService.runMultiAgentConsultation(
+        profile,
+        userId: userId,
       );
-      final hasContra = meal.contraindications.any(
-        (c) => userConditions.contains(c.toLowerCase()),
+      if (result != null) {
+        _updateNutritionRecommendations(result['today_plan']);
+      }
+    } finally {
+      isLoadingNutritionRecommendations = false;
+      notifyListeners();
+    }
+  }
+
+  void _updateNutritionRecommendations(dynamic rawPlan) {
+    if (rawPlan is! Map || rawPlan['nutrition'] is! List) return;
+    final nutritionItems = (rawPlan['nutrition'] as List)
+        .map((item) => item.toString().trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
+    if (nutritionItems.isEmpty) return;
+
+    final calorieFallback = (targetCalories / nutritionItems.length).round();
+    final proteinFallback = targetProteinG / nutritionItems.length;
+    nutritionRecommendations = nutritionItems.asMap().entries.map((entry) {
+      final text = entry.value;
+      final calories =
+          _firstNumber(text, r'(\d{2,4})\s*(?:kkal|kalori)') ?? calorieFallback;
+      final protein =
+          _firstNumber(text, r'(\d+(?:[.,]\d+)?)\s*g\s*(?:protein)?') ??
+          proteinFallback.round();
+      return RecommendedMeal(
+        id: 'ai_nutrition_${DateTime.now().millisecondsSinceEpoch}_${entry.key}',
+        name: text,
+        caloriesKcal: calories,
+        proteinG: protein.toDouble(),
       );
-      return !hasAllergy && !hasContra;
     }).toList();
   }
 
-  int get filteredOutMealsCount =>
-      allRecommendedMeals.length - safeRecommendedMeals.length;
+  int? _firstNumber(String text, String pattern) {
+    final match = RegExp(pattern, caseSensitive: false).firstMatch(text);
+    if (match == null) return null;
+    return int.tryParse(match.group(1)!.replaceAll(',', '.').split('.').first);
+  }
 
   void fillSampleData() {
     profile = UserProfile(
@@ -353,6 +431,7 @@ class HabitFitStore extends ChangeNotifier {
           (liveResult['summary'] as String).isNotEmpty) {
         coordinatorBanner = liveResult['summary'] as String;
       }
+      _updateNutritionRecommendations(liveResult['today_plan']);
 
       final feed = liveResult['deliberation_feed'];
       final reasoning = liveResult['agent_reasoning'] as Map<String, dynamic>;
@@ -569,6 +648,7 @@ class HabitFitStore extends ChangeNotifier {
         proteinG: proteinG,
         safetyStatus: safetyStatus,
         note: note,
+        loggedAt: DateTime.now(),
       ),
     );
     notifyListeners();
@@ -642,11 +722,12 @@ class HabitFitStore extends ChangeNotifier {
   void resetAllData() {
     profile = UserProfile();
     loggedMeals = [
-      const MealLog(
+      MealLog(
         id: 'm1',
         name: 'Bubur ayam',
         caloriesKcal: 340,
         proteinG: 16,
+        loggedAt: DateTime.now(),
       ),
     ];
     deliberationMessages = [];

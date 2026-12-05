@@ -35,6 +35,8 @@ class HabitFitApiService {
     lastError = null;
     try {
       final body = profile.toBackendPayload();
+      final dailyContext = body['daily_context'] as Map<String, dynamic>;
+      dailyContext['date'] = DateTime.now().toIso8601String().split('T').first;
       if (userId != null) {
         body['user_id'] = userId;
       }

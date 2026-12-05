@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../state/habitfit_store.dart';
 import '../../theme/habitfit_theme.dart';
 import '../../widgets/habitfit_components.dart';
@@ -118,13 +119,19 @@ class _NutritionTabState extends State<NutritionTab> {
             TextField(
               controller: calCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(hintText: 'Kalori (kkal)'),
+              decoration: const InputDecoration(
+                hintText: 'Kalori',
+                suffixText: 'kkal',
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: protCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(hintText: 'Protein (g)'),
+              decoration: const InputDecoration(
+                hintText: 'Protein',
+                suffixText: 'g',
+              ),
             ),
           ],
         ),
@@ -152,6 +159,16 @@ class _NutritionTabState extends State<NutritionTab> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.store.nutritionRecommendations.isEmpty) {
+        widget.store.refreshNutritionRecommendations();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final store = widget.store;
     final calPercent = store.targetCalories > 0
@@ -163,7 +180,13 @@ class _NutritionTabState extends State<NutritionTab> {
     final proteinGap = (store.targetProteinG - store.consumedProtein)
         .clamp(0, 999)
         .round();
-    final safeMeals = store.safeRecommendedMeals;
+    final safeMeals = store.nutritionRecommendations.isNotEmpty
+        ? store.nutritionRecommendations
+        : store.safeRecommendedMeals;
+    final todayMeals = store.todayMealLogs;
+    final recommendationHint = safeMeals.isNotEmpty
+        ? safeMeals.first.name
+        : 'menu yang sesuai target harianmu';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -188,13 +211,18 @@ class _NutritionTabState extends State<NutritionTab> {
                     child: Text(
                       'Ringkasan hari ini',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: HabitFitColors.softBlueTint,
                       borderRadius: BorderRadius.circular(9999),
@@ -322,7 +350,7 @@ class _NutritionTabState extends State<NutritionTab> {
                             ),
                           ),
                           Text(
-                            'Protein masih kurang $proteinGap g. Pilihan aman: salad ayam (28 g).',
+                            'Protein masih kurang $proteinGap g. Nutrition AI menyarankan: $recommendationHint.',
                             style: const TextStyle(fontSize: 12),
                           ),
                         ],
@@ -346,7 +374,7 @@ class _NutritionTabState extends State<NutritionTab> {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    '${store.loggedMeals.length} menu',
+                    '${todayMeals.length} menu',
                     style: const TextStyle(
                       fontSize: 11,
                       color: HabitFitColors.textSecondary,
@@ -355,7 +383,7 @@ class _NutritionTabState extends State<NutritionTab> {
                 ],
               ),
               const SizedBox(height: 8),
-              ...store.loggedMeals.map(
+              ...todayMeals.map(
                 (m) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
@@ -406,7 +434,10 @@ class _NutritionTabState extends State<NutritionTab> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.camera_alt_outlined, size: 18),
-                      label: const Text('Scan Foto AI', style: TextStyle(fontSize: 12)),
+                      label: const Text(
+                        'Scan Foto AI',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -418,7 +449,10 @@ class _NutritionTabState extends State<NutritionTab> {
                         foregroundColor: HabitFitColors.primaryOrange,
                       ),
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Tambah Manual', style: TextStyle(fontSize: 12)),
+                      label: const Text(
+                        'Tambah Manual',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ),
                 ],
@@ -434,7 +468,9 @@ class _NutritionTabState extends State<NutritionTab> {
             decoration: BoxDecoration(
               color: HabitFitColors.medicalTint,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: HabitFitColors.medical.withValues(alpha: 0.3)),
+              border: Border.all(
+                color: HabitFitColors.medical.withValues(alpha: 0.3),
+              ),
             ),
             child: Row(
               children: [
@@ -488,13 +524,18 @@ class _NutritionTabState extends State<NutritionTab> {
                     child: Text(
                       'Disarankan untukmu',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: HabitFitColors.nutritionTint,
                       borderRadius: BorderRadius.circular(9999),
