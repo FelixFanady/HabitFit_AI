@@ -19,7 +19,7 @@ class HabitFitStore extends ChangeNotifier {
   double targetProteinG = 101;
   int streakDays = 7;
   bool medicalVetoTriggered = true;
-  String medicalAdjustmentNote = 'Defisit 500 â†’ 300 kkal';
+  String medicalAdjustmentNote = 'Defisit 500 → 300 kkal';
   String medicalAdjustmentDetail = 'Riwayat maag; jadwal makan dibagi 4 kali';
   String coordinatorBanner =
       'Rencana hari ini siap. Latihan jogging ringan pukul 06.00. Catat sarapanmu di tab Nutrisi.';
