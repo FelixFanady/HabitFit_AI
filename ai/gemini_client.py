@@ -1,0 +1,172 @@
+"""Google AI Studio (Gemini API) text and multimodal vision client."""
+
+from __future__ import annotations
+
+import base64
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from .openrouter_client import load_dotenv
+
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+
+
+class GeminiError(RuntimeError):
+    """Raised when Google Gemini API fails or is not configured."""
+
+    def __init__(self, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+@dataclass(frozen=True)
+class GeminiResponse:
+    """Successful response from Gemini API."""
+
+    content: str
+    model_used: str
+
+
+def _is_placeholder(value: str) -> bool:
+    normalized = value.strip().lower()
+    return not normalized or "your-key-here" in normalized or "your_" in normalized
+
+
+class GeminiClient:
+    """Standard-library HTTP client for Google AI Studio Gemini generateContent."""
+
+    def __init__(
+        self,
+        api_key: str,
+        default_model: str = "gemini-2.5-flash",
+        vision_model: str = "gemini-2.5-flash",
+        timeout_seconds: int = 30,
+    ) -> None:
+        if _is_placeholder(api_key):
+            raise GeminiError(
+                "GEMINI_API_KEY belum diisi. Tambahkan API key Google AI Studio ke .env.",
+                retryable=True,
+            )
+        self.api_key = api_key.strip()
+        self.default_model = default_model.strip() or "gemini-2.5-flash"
+        self.vision_model = vision_model.strip() or self.default_model
+        self.timeout_seconds = max(1, timeout_seconds)
+
+    @classmethod
+    def from_environment(cls) -> "GeminiClient":
+        project_root = Path(__file__).resolve().parents[1]
+        load_dotenv(project_root / ".env")
+        try:
+            timeout = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "30"))
+        except ValueError as error:
+            raise GeminiError("GEMINI_TIMEOUT_SECONDS harus berupa angka bulat.") from error
+        return cls(
+            api_key=os.getenv("GEMINI_API_KEY", ""),
+            default_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            vision_model=os.getenv("GEMINI_VISION_MODEL", "gemini-2.5-flash"),
+            timeout_seconds=timeout,
+        )
+
+    def _post_generate_content(
+        self,
+        *,
+        model: str,
+        payload: dict[str, Any],
+    ) -> GeminiResponse:
+        url = f"{GEMINI_BASE_URL}/{model}:generateContent?key={self.api_key}"
+        request = Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout_seconds) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except HTTPError as error:
+            details = error.read().decode("utf-8", errors="replace")[:500]
+            retryable = error.code in {408, 409, 429} or error.code >= 500
+            raise GeminiError(
+                f"Gemini HTTP {error.code}: {details}", retryable=retryable
+            ) from error
+        except URLError as error:
+            raise GeminiError(
+                f"Tidak dapat menghubungi Gemini API: {error.reason}", retryable=True
+            ) from error
+        except TimeoutError as error:
+            raise GeminiError(
+                f"Gemini API melewati batas waktu {self.timeout_seconds} detik.",
+                retryable=True,
+            ) from error
+        except json.JSONDecodeError as error:
+            raise GeminiError(
+                "Gemini API mengembalikan respons yang bukan JSON valid.", retryable=True
+            ) from error
+
+        try:
+            parts = body["candidates"][0]["content"]["parts"]
+            text_chunks = [part.get("text", "") for part in parts if isinstance(part, dict)]
+            content = "\n".join(chunk for chunk in text_chunks if chunk).strip()
+        except (KeyError, IndexError, TypeError) as error:
+            raise GeminiError(
+                "Format respons Gemini API tidak berisi kandidat teks.", retryable=True
+            ) from error
+
+        if not content:
+            raise GeminiError("Gemini API mengembalikan jawaban kosong.", retryable=True)
+        return GeminiResponse(content=content, model_used=model)
+
+    def chat(
+        self,
+        *,
+        system_prompt: str,
+        user_message: str,
+        model: str | None = None,
+        temperature: float = 0.25,
+        response_mime_type: str | None = None,
+    ) -> GeminiResponse:
+        target_model = (model or self.default_model).strip()
+        generation_config: dict[str, Any] = {"temperature": temperature}
+        if response_mime_type:
+            generation_config["responseMimeType"] = response_mime_type
+
+        payload: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_message}]}],
+            "generationConfig": generation_config,
+        }
+        return self._post_generate_content(model=target_model, payload=payload)
+
+    def analyze_food_image(
+        self,
+        *,
+        image_bytes: bytes,
+        mime_type: str,
+        system_prompt: str,
+        user_prompt: str,
+        model: str | None = None,
+    ) -> GeminiResponse:
+        target_model = (model or self.vision_model).strip()
+        encoded = base64.b64encode(image_bytes).decode("ascii")
+        payload: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": user_prompt},
+                        {"inlineData": {"mimeType": mime_type, "data": encoded}},
+                    ],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.15,
+                "responseMimeType": "application/json",
+            },
+        }
+        return self._post_generate_content(model=target_model, payload=payload)

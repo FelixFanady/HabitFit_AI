@@ -5,10 +5,12 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 import json
+import re
 from time import perf_counter
 from typing import Any
 
 from .agent_base import SpecialistAgent
+from .llm_gateway import GatewayResponse, LLMGateway
 from .openrouter_client import ChatResponse, OpenRouterClient, OpenRouterError
 from .subagents.behavioral_ai import AGENT as BEHAVIORAL_AGENT
 from .subagents.fitness_ai import AGENT as FITNESS_AGENT
@@ -24,10 +26,32 @@ class AgentResult:
     response: str
     model_used: str | None = None
     latency_ms: int | None = None
+    provider_used: str | None = None
+    fallback_triggered: bool = False
+    fallback_reason: str | None = None
+
+
+def _strip_json_fences(raw_text: str) -> str:
+    cleaned = raw_text.strip()
+    fence_match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, flags=re.DOTALL)
+    if fence_match:
+        return fence_match.group(1).strip()
+    return cleaned
+
+
+def _extract_first_summary_line(markdown_text: str, max_chars: int = 180) -> str:
+    for line in markdown_text.splitlines():
+        stripped = line.strip().lstrip("#*- ").strip()
+        if not stripped or stripped.lower().startswith("pertimbangan auditabel"):
+            continue
+        if len(stripped) <= max_chars:
+            return stripped
+        return stripped[: max_chars - 1].rstrip() + "…"
+    return markdown_text[:max_chars]
 
 
 class HabitFitCoordinator:
-    """Safety-first main controller for five specialized OpenRouter agents."""
+    """Safety-first main controller for five specialized health agents."""
 
     medical_agent = MEDICAL_AGENT
     downstream_agents: tuple[SpecialistAgent, ...] = (
@@ -38,8 +62,38 @@ class HabitFitCoordinator:
     )
     agents: tuple[SpecialistAgent, ...] = (medical_agent, *downstream_agents)
 
-    def __init__(self, client: OpenRouterClient | None = None) -> None:
-        self.client = client or OpenRouterClient.from_environment()
+    def __init__(self, client: LLMGateway | OpenRouterClient | None = None) -> None:
+        self.client: LLMGateway | OpenRouterClient = client or LLMGateway.from_environment()
+
+    def _call_chat(
+        self,
+        *,
+        system_prompt: str,
+        user_message: str,
+        model_env_key: str,
+        temperature: float = 0.25,
+        response_mime_type: str | None = None,
+    ) -> GatewayResponse:
+        if isinstance(self.client, LLMGateway):
+            return self.client.chat(
+                system_prompt=system_prompt,
+                user_message=user_message,
+                model_env_key=model_env_key,
+                temperature=temperature,
+                response_mime_type=response_mime_type,
+            )
+        completion: ChatResponse = self.client.chat(
+            system_prompt=system_prompt,
+            user_message=user_message,
+            models=self.client.models_for(model_env_key),
+            temperature=temperature,
+        )
+        return GatewayResponse(
+            content=completion.content,
+            model_used=completion.model_used,
+            provider_used="openrouter",
+            fallback_triggered=False,
+        )
 
     def _consult_agent(
         self,
@@ -49,10 +103,10 @@ class HabitFitCoordinator:
     ) -> AgentResult:
         started_at = perf_counter()
         try:
-            completion: ChatResponse = self.client.chat(
+            completion = self._call_chat(
                 system_prompt=agent.system_prompt,
                 user_message=agent.build_user_message(profile, daily_context),
-                models=self.client.models_for(agent.model_env_key),
+                model_env_key=agent.model_env_key,
             )
             return AgentResult(
                 agent=agent.name,
@@ -60,6 +114,9 @@ class HabitFitCoordinator:
                 response=completion.content,
                 model_used=completion.model_used,
                 latency_ms=round((perf_counter() - started_at) * 1000),
+                provider_used=completion.provider_used,
+                fallback_triggered=completion.fallback_triggered,
+                fallback_reason=completion.fallback_reason,
             )
         except OpenRouterError as error:
             return AgentResult(
@@ -84,7 +141,6 @@ class HabitFitCoordinator:
             )
 
         results_by_name = {medical_result.agent: medical_result}
-        # These calls are independent after the medical boundary has been established.
         with ThreadPoolExecutor(max_workers=len(self.downstream_agents)) as executor:
             futures = {
                 executor.submit(self._consult_agent, agent, profile, safety_context): agent.name
@@ -103,7 +159,8 @@ class HabitFitCoordinator:
         specialist_stage_ms = round((perf_counter() - total_started_at) * 1000)
         available = [result for result in specialist_results if result.status == "ok"]
         if not available:
-            raise OpenRouterError("Semua specialist agent tidak tersedia; rencana tidak dibuat.")
+            reasons = "; ".join(f"{r.agent}: {r.response}" for r in specialist_results)
+            raise OpenRouterError(f"Semua specialist agent tidak tersedia; {reasons}")
 
         evidence = json.dumps([asdict(result) for result in specialist_results], ensure_ascii=False)
         synthesis_prompt = """You are HabitFit, the Main Control Agent for a multi-agent
@@ -128,6 +185,10 @@ synthesis should stay below 450 Indonesian words.
 
 Return valid JSON only with these keys:
 - summary: string
+- daily_calorie_target_kcal: integer
+- daily_protein_target_g: integer
+- medical_veto_triggered: boolean
+- medical_adjustment_note: string
 - safety_notes: string[]
 - today_plan: {nutrition: string[], movement: string[], habit: string[]}
 - tracking: string[]
@@ -139,33 +200,50 @@ Return valid JSON only with these keys:
             f"SPECIALIST_RESULTS:\n{evidence}"
         )
         synthesis_started_at = perf_counter()
-        completion = self.client.chat(
+        completion = self._call_chat(
             system_prompt=synthesis_prompt,
             user_message=user_message,
-            models=self.client.models_for("OPENROUTER_HABITFIT_MODEL"),
+            model_env_key="OPENROUTER_HABITFIT_MODEL",
             temperature=0.15,
+            response_mime_type="application/json",
         )
         synthesis_ms = round((perf_counter() - synthesis_started_at) * 1000)
         try:
-            plan: dict[str, Any] = json.loads(completion.content)
+            plan: dict[str, Any] = json.loads(_strip_json_fences(completion.content))
         except json.JSONDecodeError:
             plan = {
                 "summary": completion.content,
                 "format_warning": "Model did not return valid JSON.",
             }
 
-        # Place specialist rationale first so it can be reviewed before HabitFit's summary.
         agent_reasoning = {
             result.agent: {
                 "status": result.status,
+                "provider_used": result.provider_used,
                 "model_used": result.model_used,
+                "fallback_triggered": result.fallback_triggered,
                 "latency_ms": result.latency_ms,
                 "auditable_rationale": result.response,
             }
             for result in specialist_results
         }
+
+        deliberation_feed = [
+            {
+                "agent": result.agent,
+                "tag": "Koreksi" if result.agent == "Medical AI" else "Usulan",
+                "summary": _extract_first_summary_line(result.response),
+                "status": result.status,
+                "provider_used": result.provider_used,
+                "model_used": result.model_used,
+                "latency_ms": result.latency_ms,
+            }
+            for result in specialist_results
+        ]
+
         return {
             "agent_reasoning": agent_reasoning,
+            "deliberation_feed": deliberation_feed,
             "execution_metrics": {
                 "specialist_stage_ms": specialist_stage_ms,
                 "habitfit_synthesis_ms": synthesis_ms,
@@ -181,4 +259,66 @@ Return valid JSON only with these keys:
                 **{result.agent: result.model_used for result in specialist_results},
                 "HabitFit": completion.model_used,
             },
+            "agent_providers": {
+                **{result.agent: result.provider_used for result in specialist_results},
+                "HabitFit": completion.provider_used,
+            },
+            "fallback_triggered": any(
+                r.fallback_triggered for r in specialist_results
+            )
+            or completion.fallback_triggered,
         }
+
+    def analyze_food_photo(
+        self,
+        *,
+        image_bytes: bytes,
+        mime_type: str,
+        profile: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run Food Vision AI (Nutrition AI + Medical AI safety screening)."""
+        if not isinstance(self.client, LLMGateway):
+            raise OpenRouterError("Food Vision AI membutuhkan LLMGateway dengan Gemini atau OpenRouter.")
+
+        allergies = (profile or {}).get("food_allergies") or []
+        medical_history = (profile or {}).get("medical_history") or []
+        diet_prefs = (profile or {}).get("dietary_preferences") or []
+
+        system_prompt = """You are HabitFit Food Vision AI combining Nutrition AI and Medical AI.
+Analyze the food photo carefully in Indonesian. Estimate dish name, portion, calories (kcal),
+protein (g), carbs (g), and fat (g). Also evaluate safety against the user's allergies
+and medical conditions (e.g., maag/GERD, hipertensi, diabetes, alergi kacang/seafood).
+Never diagnose or invent unseen ingredients; state uncertainty clearly.
+
+Return valid JSON only with keys:
+- food_name: string
+- estimated_portion: string
+- calories_kcal: integer
+- protein_g: number
+- carbs_g: number
+- fat_g: number
+- detected_ingredients: string[]
+- is_safe: boolean
+- medical_safety_status: "safe" | "caution" | "veto"
+- medical_warning: string
+- nutrition_note: string
+"""
+        user_prompt = (
+            "Identifikasi makanan pada foto ini dan periksa keamanannya terhadap profil pengguna:\n"
+            f"- Alergi makanan: {json.dumps(allergies, ensure_ascii=False)}\n"
+            f"- Riwayat kondisi medis: {json.dumps(medical_history, ensure_ascii=False)}\n"
+            f"- Preferensi diet: {json.dumps(diet_prefs, ensure_ascii=False)}"
+        )
+        started_at = perf_counter()
+        response = self.client.analyze_food_image(
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+        )
+        parsed = json.loads(_strip_json_fences(response.content))
+        parsed["provider_used"] = response.provider_used
+        parsed["model_used"] = response.model_used
+        parsed["fallback_triggered"] = response.fallback_triggered
+        parsed["latency_ms"] = round((perf_counter() - started_at) * 1000)
+        return parsed

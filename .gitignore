@@ -1,7 +1,58 @@
+# Environment & Secrets
 .env
-__pycache__/
-*.py[cod]
-.venv/
 .env.*
 !.env.example
+*.pem
+*.key
+
+# Python / FastAPI / Pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Node.js / Next.js (Admin Dashboard)
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Flutter / Dart / Mobile Build Artifacts
+.dart_tool/
+.pub-cache/
+.pub/
+**/build/
+**/.flutter-plugins-dependencies
+**/ios/Flutter/.last_build_id
+**/ios/Pods/
+**/android/.gradle/
+**/android/local.properties
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/windows/flutter/ephemeral/
+**/.widget_preview/
+
+# Supabase Local CLI
+supabase/.branches
+supabase/.temp
+
+# IDE, OS & Tools
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+.idea/
+*.iml
+.vscode/
 .kiro/settings/cli.json

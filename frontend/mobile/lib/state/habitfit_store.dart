@@ -1,0 +1,504 @@
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config/app_config.dart';
+import '../models/habitfit_models.dart';
+import '../services/habitfit_api_service.dart';
+
+class HabitFitStore extends ChangeNotifier {
+  final HabitFitApiService _apiService;
+
+  HabitFitStore({HabitFitApiService? apiService})
+      : _apiService = apiService ?? HabitFitApiService();
+
+  UserProfile profile = UserProfile();
+
+  int targetCalories = 2300;
+  double targetProteinG = 101;
+  int streakDays = 7;
+  bool medicalVetoTriggered = true;
+  String medicalAdjustmentNote = 'Defisit 500 → 300 kkal';
+  String medicalAdjustmentDetail = 'Riwayat maag; jadwal makan dibagi 4 kali';
+  String coordinatorBanner =
+      'Rencana hari ini siap. Latihan jogging ringan pukul 06.00. Catat sarapanmu di tab Nutrisi.';
+  String progressEvalNote =
+      'Turun 0,4 kg per minggu, sesuai rencana (0,3 kg). Rencana dipertahankan 2 minggu lagi.';
+
+  bool isDeliberating = false;
+  bool usedLiveAi = false;
+  String? lastProviderSummary;
+
+  List<AgentDeliberationMessage> deliberationMessages = [];
+
+  List<AgendaItem> agendas = [
+    AgendaItem(
+      id: 'a1',
+      timeLabel: '06.00',
+      title: 'Jogging ringan',
+      subtitle: '30 menit · Latihan pagi',
+      agent: AgentDomain.fitness,
+      isCompleted: true,
+    ),
+    AgendaItem(
+      id: 'a2',
+      timeLabel: '12.00',
+      title: 'Makan siang',
+      subtitle: 'Menu rendah asam',
+      agent: AgentDomain.nutrition,
+    ),
+    AgendaItem(
+      id: 'a3',
+      timeLabel: '15.30',
+      title: 'Camilan ringan',
+      subtitle: 'Pisang atau biskuit gandum',
+      agent: AgentDomain.medical,
+    ),
+    AgendaItem(
+      id: 'a4',
+      timeLabel: '18.30',
+      title: 'Makan malam',
+      subtitle: 'Porsi seimbang sebelum 19.30',
+      agent: AgentDomain.nutrition,
+    ),
+    AgendaItem(
+      id: 'a5',
+      timeLabel: '22.00',
+      title: 'Bersiap tidur',
+      subtitle: 'Matikan gadget 30 menit awal',
+      agent: AgentDomain.behavioral,
+    ),
+  ];
+
+  List<WeeklyRoutine> weeklyRoutines = const [
+    WeeklyRoutine(
+      id: 'r1',
+      title: 'Jogging ringan',
+      dayOfWeek: 'Senin',
+      timeLabel: '06.00',
+      durationMinutes: 30,
+      icon: Icons.directions_run,
+    ),
+    WeeklyRoutine(
+      id: 'r2',
+      title: 'Bersepeda',
+      dayOfWeek: 'Jumat',
+      timeLabel: '06.00',
+      durationMinutes: 40,
+      icon: Icons.directions_bike,
+    ),
+  ];
+
+  List<MealLog> loggedMeals = [
+    const MealLog(
+      id: 'm1',
+      name: 'Bubur ayam',
+      caloriesKcal: 340,
+      proteinG: 16,
+      safetyStatus: 'safe',
+    ),
+  ];
+
+  final List<RecommendedMeal> allRecommendedMeals = const [
+    RecommendedMeal(
+      id: 'rec1',
+      name: 'Salad ayam',
+      caloriesKcal: 320,
+      proteinG: 28,
+    ),
+    RecommendedMeal(
+      id: 'rec2',
+      name: 'Kentang rebus + dada ayam',
+      caloriesKcal: 400,
+      proteinG: 35,
+    ),
+    RecommendedMeal(
+      id: 'rec3',
+      name: 'Ayam panggang + sayur rebus',
+      caloriesKcal: 390,
+      proteinG: 34,
+    ),
+    RecommendedMeal(
+      id: 'rec4',
+      name: 'Tahu kukus + sambal tomat',
+      caloriesKcal: 180,
+      proteinG: 14,
+      isSpicy: true,
+    ),
+    RecommendedMeal(
+      id: 'rec5',
+      name: 'Gado-gado bumbu kacang',
+      caloriesKcal: 420,
+      proteinG: 18,
+      isSpicy: true,
+      allergens: ['Kacang'],
+      contraindications: ['Maag'],
+    ),
+    RecommendedMeal(
+      id: 'rec6',
+      name: 'Udang saus padang',
+      caloriesKcal: 360,
+      proteinG: 29,
+      isSpicy: true,
+      allergens: ['Seafood'],
+      contraindications: ['Maag'],
+    ),
+    RecommendedMeal(
+      id: 'rec7',
+      name: 'Pepes ikan kembung',
+      caloriesKcal: 310,
+      proteinG: 27,
+      allergens: ['Seafood'],
+    ),
+  ];
+
+  List<WeightEntry> weightHistory = [
+    const WeightEntry(dateLabel: '20 Sep', weightKg: 72.0, deltaKg: 0.0),
+    const WeightEntry(dateLabel: '27 Sep', weightKg: 71.6, deltaKg: -0.4),
+    const WeightEntry(dateLabel: '4 Okt', weightKg: 71.3, deltaKg: -0.3),
+    const WeightEntry(dateLabel: '11 Okt', weightKg: 70.9, deltaKg: -0.4),
+    const WeightEntry(dateLabel: '18 Okt', weightKg: 70.6, deltaKg: -0.3),
+  ];
+
+  int get consumedCalories =>
+      loggedMeals.fold(0, (sum, item) => sum + item.caloriesKcal);
+
+  double get consumedProtein =>
+      loggedMeals.fold(0, (sum, item) => sum + item.proteinG);
+
+  int get remainingCalories =>
+      (targetCalories - consumedCalories).clamp(0, targetCalories);
+
+  double get latestWeight =>
+      weightHistory.isNotEmpty ? weightHistory.last.weightKg : profile.weightKg;
+
+  double get totalWeightDrop {
+    if (weightHistory.length < 2) return 0;
+    return weightHistory.last.weightKg - weightHistory.first.weightKg;
+  }
+
+  List<RecommendedMeal> get safeRecommendedMeals {
+    final userAllergies =
+        profile.foodAllergies.map((e) => e.toLowerCase()).toSet();
+    final userConditions =
+        profile.medicalHistory.map((e) => e.toLowerCase()).toSet();
+
+    return allRecommendedMeals.where((meal) {
+      final hasAllergy = meal.allergens
+          .any((a) => userAllergies.contains(a.toLowerCase()));
+      final hasContra = meal.contraindications
+          .any((c) => userConditions.contains(c.toLowerCase()));
+      return !hasAllergy && !hasContra;
+    }).toList();
+  }
+
+  int get filteredOutMealsCount =>
+      allRecommendedMeals.length - safeRecommendedMeals.length;
+
+  void fillSampleData() {
+    profile = UserProfile(
+      displayName: 'Budi Santoso',
+      email: 'budi@sehat.id',
+      sex: 'male',
+      age: 24,
+      heightCm: 170,
+      weightKg: 72,
+      targetWeightKg: 66,
+      foodAllergies: ['Kacang', 'Seafood'],
+      medicalHistory: ['Maag'],
+    );
+    notifyListeners();
+  }
+
+  Future<void> signUpOrContinue({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    profile.displayName = name.trim().isEmpty ? 'Nirel' : name.trim();
+    profile.email = email.trim().isEmpty ? 'nirel@contoh.id' : email.trim();
+
+    if (AppConfig.isSupabaseConfigured) {
+      try {
+        await Supabase.instance.client.auth.signUp(
+          email: profile.email,
+          password: password,
+          data: {'display_name': profile.displayName},
+        );
+      } catch (_) {
+        // Prototype resilience: allow continuing even if auth user already exists.
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> runMultiAgentDeliberation() async {
+    isDeliberating = true;
+    usedLiveAi = false;
+    deliberationMessages = _buildLocalDeliberationPreview();
+    notifyListeners();
+
+    String? userId;
+    if (AppConfig.isSupabaseConfigured) {
+      userId = Supabase.instance.client.auth.currentUser?.id;
+    }
+
+    final liveResult =
+        await _apiService.runMultiAgentConsultation(profile, userId: userId);
+
+    if (liveResult != null && liveResult['agent_reasoning'] is Map) {
+      usedLiveAi = true;
+      final cal = liveResult['daily_calorie_target_kcal'];
+      final prot = liveResult['daily_protein_target_g'];
+      if (cal is num) targetCalories = cal.round();
+      if (prot is num) targetProteinG = prot.toDouble();
+      if (liveResult['medical_veto_triggered'] is bool) {
+        medicalVetoTriggered = liveResult['medical_veto_triggered'] as bool;
+      }
+      if (liveResult['medical_adjustment_note'] is String &&
+          (liveResult['medical_adjustment_note'] as String).isNotEmpty) {
+        medicalAdjustmentDetail =
+            liveResult['medical_adjustment_note'] as String;
+      }
+      if (liveResult['summary'] is String &&
+          (liveResult['summary'] as String).isNotEmpty) {
+        coordinatorBanner = liveResult['summary'] as String;
+      }
+
+      final feed = liveResult['deliberation_feed'];
+      final reasoning = liveResult['agent_reasoning'] as Map<String, dynamic>;
+      if (feed is List && feed.isNotEmpty) {
+        deliberationMessages = [
+          AgentDeliberationMessage(
+            agent: AgentDomain.coordinator,
+            tag: 'Baru saja',
+            message:
+                'Profil diterima: ${profile.age} tahun, ${profile.heightCm.round()} cm, ${profile.weightKg.round()} kg (BMI ${profile.bmi.toStringAsFixed(1).replaceAll('.', ',')}). Saya minta usulan dari setiap agen.',
+          ),
+          ...feed.map((item) {
+            final map = item as Map<String, dynamic>;
+            final agentName = map['agent']?.toString() ?? 'Coordinator';
+            final domain = _domainFromName(agentName);
+            final rawDetails = reasoning[agentName] as Map<String, dynamic>?;
+            return AgentDeliberationMessage(
+              agent: domain,
+              tag: map['tag']?.toString() ?? 'Usulan',
+              message: map['summary']?.toString() ?? '',
+              fullRationale: rawDetails?['auditable_rationale']?.toString(),
+              modelUsed: map['model_used']?.toString(),
+              providerUsed: map['provider_used']?.toString(),
+              latencyMs: map['latency_ms'] is num
+                  ? (map['latency_ms'] as num).round()
+                  : null,
+            );
+          }),
+        ];
+      }
+      lastProviderSummary =
+          (liveResult['fallback_triggered'] == true) ? 'OpenRouter (Failover)' : 'Gemini / OpenRouter';
+    } else {
+      // Deterministic clinical baseline when API keys are not yet filled.
+      targetCalories = _estimateTargetCalories();
+      targetProteinG = (profile.weightKg * 1.4).roundToDouble();
+      medicalVetoTriggered = profile.medicalHistory.isNotEmpty ||
+          profile.foodAllergies.isNotEmpty;
+      deliberationMessages = _buildLocalDeliberationPreview();
+      lastProviderSummary = 'Mode Simulasi Lokal (API Key belum diisi)';
+    }
+
+    isDeliberating = false;
+    notifyListeners();
+  }
+
+  int _estimateTargetCalories() {
+    final bmr = profile.sex == 'male'
+        ? (10 * profile.weightKg) + (6.25 * profile.heightCm) - (5 * profile.age) + 5
+        : (10 * profile.weightKg) + (6.25 * profile.heightCm) - (5 * profile.age) - 161;
+    final factor = switch (profile.activityLevel.toLowerCase()) {
+      'rendah' => 1.25,
+      'tinggi' => 1.6,
+      _ => 1.45,
+    };
+    final tdee = (bmr * factor).round();
+    final hasMaag = profile.medicalHistory
+        .any((c) => c.toLowerCase().contains('maag'));
+    if (profile.goal == 'Turunkan berat badan') {
+      return (tdee - (hasMaag ? 300 : 500)).clamp(1400, 3500);
+    }
+    if (profile.goal == 'Bentuk otot') {
+      return (tdee + 250).clamp(1600, 4000);
+    }
+    return tdee;
+  }
+
+  List<AgentDeliberationMessage> _buildLocalDeliberationPreview() {
+    final allergiesStr = profile.foodAllergies.isEmpty
+        ? 'tidak ada alergi'
+        : 'alergi ${profile.foodAllergies.join(', ').toLowerCase()}';
+    final condStr = profile.medicalHistory.isEmpty
+        ? 'tanpa riwayat kondisi khusus'
+        : 'riwayat ${profile.medicalHistory.join(', ').toLowerCase()}';
+    final hasMaag = profile.medicalHistory
+        .any((c) => c.toLowerCase().contains('maag'));
+    final workoutHour = profile.busiestTime == 'Siang' ? '06.00' : '17.00';
+
+    return [
+      AgentDeliberationMessage(
+        agent: AgentDomain.coordinator,
+        tag: 'Baru saja',
+        message:
+            'Profil diterima: ${profile.age} tahun, ${profile.heightCm.round()} cm, ${profile.weightKg.round()} kg (BMI ${profile.bmi.toStringAsFixed(1).replaceAll('.', ',')}). Saya minta usulan dari setiap agen.',
+      ),
+      AgentDeliberationMessage(
+        agent: AgentDomain.nutrition,
+        tag: 'Usulan 1',
+        message:
+            'Kebutuhan energimu sekitar ${_estimateTargetCalories() + (hasMaag ? 300 : 500)} kkal per hari. Saya usulkan defisit ${hasMaag ? 500 : 300} kkal.',
+      ),
+      AgentDeliberationMessage(
+        agent: AgentDomain.medical,
+        tag: 'Koreksi',
+        message: hasMaag
+            ? 'Tahan dulu, ada riwayat maag dan $allergiesStr. Saya batasi defisit menjadi 300 kkal dan makan dibagi 4 kali sehari.'
+            : 'Kondisi tercatat ($condStr, $allergiesStr). Semua menu dan intensitas disaring demi keamanan.',
+      ),
+      const AgentDeliberationMessage(
+        agent: AgentDomain.fitness,
+        tag: 'Usulan 2',
+        message:
+            'Saya usulkan 4 sesi per minggu: jogging ringan, bersepeda, latihan beban.',
+      ),
+      AgentDeliberationMessage(
+        agent: AgentDomain.behavioral,
+        tag: 'Penyesuaian',
+        message:
+            'Waktu tersibukmu ${profile.busiestTime.toLowerCase()}, jadi latihan saya letakkan pukul $workoutHour.',
+      ),
+    ];
+  }
+
+  AgentDomain _domainFromName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('medical')) return AgentDomain.medical;
+    if (lower.contains('nutrition')) return AgentDomain.nutrition;
+    if (lower.contains('fitness')) return AgentDomain.fitness;
+    if (lower.contains('behavioral')) return AgentDomain.behavioral;
+    if (lower.contains('progress')) return AgentDomain.progress;
+    return AgentDomain.coordinator;
+  }
+
+  void toggleAgenda(String id) {
+    final idx = agendas.indexWhere((a) => a.id == id);
+    if (idx != -1) {
+      agendas[idx].isCompleted = !agendas[idx].isCompleted;
+      notifyListeners();
+    }
+  }
+
+  void addAgenda({
+    required String timeLabel,
+    required String title,
+    required String subtitle,
+    required AgentDomain agent,
+  }) {
+    agendas.add(
+      AgendaItem(
+        id: 'a_${DateTime.now().millisecondsSinceEpoch}',
+        timeLabel: timeLabel,
+        title: title,
+        subtitle: subtitle,
+        agent: agent,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void addMealLog({
+    required String name,
+    required int caloriesKcal,
+    required double proteinG,
+    String safetyStatus = 'safe',
+    String? note,
+  }) {
+    loggedMeals.add(
+      MealLog(
+        id: 'm_${DateTime.now().millisecondsSinceEpoch}',
+        name: name,
+        caloriesKcal: caloriesKcal,
+        proteinG: proteinG,
+        safetyStatus: safetyStatus,
+        note: note,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void removeMealLog(String id) {
+    loggedMeals.removeWhere((m) => m.id == id);
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> scanFoodPhoto({
+    required Uint8List imageBytes,
+    required String mimeType,
+  }) async {
+    String? userId;
+    if (AppConfig.isSupabaseConfigured) {
+      userId = Supabase.instance.client.auth.currentUser?.id;
+    }
+    final live = await _apiService.analyzeFoodPhoto(
+      imageBytes: imageBytes,
+      mimeType: mimeType,
+      profile: profile,
+      userId: userId,
+    );
+    if (live != null) {
+      return live;
+    }
+    // Safe fallback response if backend/API keys are not filled yet.
+    return {
+      'food_name': 'Nasi tim ayam + sayur kukus (Estimasi Lokal)',
+      'estimated_portion': '1 mangkuk sedang',
+      'calories_kcal': 380,
+      'protein_g': 24,
+      'carbs_g': 46,
+      'fat_g': 9,
+      'is_safe': true,
+      'medical_safety_status': 'safe',
+      'medical_warning':
+          'Aman untuk riwayat maag dan bebas kacang/seafood. (Isi GEMINI_API_KEY di .env untuk analisis foto AI langsung).',
+      'nutrition_note': 'Sumber protein lembut dengan indeks iritasi lambung rendah.',
+      'provider_used': 'local-preview',
+    };
+  }
+
+  void addWeightEntry(double newWeight) {
+    final prev = latestWeight;
+    final delta = double.parse((newWeight - prev).toStringAsFixed(1));
+    final now = DateTime.now();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    final label = '${now.day} ${months[now.month - 1]}';
+    weightHistory.add(
+      WeightEntry(dateLabel: label, weightKg: newWeight, deltaKg: delta),
+    );
+    profile.weightKg = newWeight;
+    notifyListeners();
+  }
+
+  void resetAllData() {
+    profile = UserProfile();
+    loggedMeals = [
+      const MealLog(
+        id: 'm1',
+        name: 'Bubur ayam',
+        caloriesKcal: 340,
+        proteinG: 16,
+      ),
+    ];
+    deliberationMessages = [];
+    notifyListeners();
+  }
+}
