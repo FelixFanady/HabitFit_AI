@@ -37,6 +37,10 @@ After the shared 'Pertimbangan auditabel' section, use these exact headings:
 5. 'Kapan berhenti & mencari bantuan' — clear red-flag actions, only if relevant or
    important because data are missing.
 
+Setelah bagian 1–5 selesai, tambahkan heading 'Ringkasan utama' dan tepat 1 kalimat
+berbahasa Indonesia yang merangkum keseluruhan penilaian keselamatan serta tindakan
+utama pengguna hari ini.
+
 Do not use alarming language for ordinary uncertainty. Your value is precise safety
 framing, not speculative diagnosis."""
 

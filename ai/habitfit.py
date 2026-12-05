@@ -39,15 +39,26 @@ def _strip_json_fences(raw_text: str) -> str:
     return cleaned
 
 
-def _extract_first_summary_line(markdown_text: str, max_chars: int = 180) -> str:
-    for line in markdown_text.splitlines():
-        stripped = line.strip().lstrip("#*- ").strip()
-        if not stripped or stripped.lower().startswith("pertimbangan auditabel"):
-            continue
-        if len(stripped) <= max_chars:
-            return stripped
-        return stripped[: max_chars - 1].rstrip() + "…"
-    return markdown_text[:max_chars]
+def _extract_first_summary_line(markdown_text: str) -> str:
+    """Extract the one-sentence summary after the agent's Ringkasan utama heading."""
+    cleaned = re.sub(r"```(?:text|markdown)?|```", "", markdown_text).strip()
+    match = re.search(
+        r"(?im)^\s*#{0,3}\s*ringkasan utama\s*:?\s*$\s*(.+)",
+        cleaned,
+    )
+    text = match.group(1).strip() if match else cleaned
+    text = text.splitlines()[0].strip()
+    text = re.sub(r"^(?:[-*•]|\d+[.)])\s*", "", text)
+    text = re.sub(
+        r"^(?:Status keamanan|Saran utama|Rekomendasi)\s*:\s*",
+        "",
+        text,
+        flags=re.I,
+    )
+    text = " ".join(text.split())
+    if not text:
+        return "Saran utama belum tersedia."
+    return text
 
 
 class HabitFitCoordinator:

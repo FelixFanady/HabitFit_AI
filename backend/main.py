@@ -35,6 +35,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins) if "*" not in settings.cors_origins else ["*"],
+    # Flutter Web uses a changing localhost port in debug mode (for example 60760).
+    # Keep configured origins while allowing local development ports only.
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

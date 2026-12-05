@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../models/habitfit_models.dart';
 import '../../state/habitfit_store.dart';
 import '../../theme/habitfit_theme.dart';
@@ -13,34 +14,55 @@ class ScheduleTab extends StatefulWidget {
 }
 
 class _ScheduleTabState extends State<ScheduleTab> {
-  int _monthIndex = 9; // Oktober (0-indexed)
-  int _year = 2026;
-  int _selectedDay = 18;
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDate = DateTime.now();
+  }
+
+  int get _monthIndex => _selectedDate.month - 1;
+  int get _year => _selectedDate.year;
+  int get _selectedDay => _selectedDate.day;
 
   static const _months = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
   ];
 
   void _prevMonth() {
     setState(() {
-      _monthIndex--;
-      if (_monthIndex < 0) {
-        _monthIndex = 11;
-        _year--;
-      }
+      final previous = DateTime(_year, _monthIndex, 1);
+      _selectedDate = DateTime(previous.year, previous.month, 1);
     });
   }
 
   void _nextMonth() {
     setState(() {
-      _monthIndex++;
-      if (_monthIndex > 11) {
-        _monthIndex = 0;
-        _year++;
-      }
+      final next = DateTime(_year, _monthIndex + 2, 1);
+      _selectedDate = DateTime(next.year, next.month, 1);
     });
   }
+
+  bool _sameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  List<AgendaItem> _agendasForDate(DateTime date) =>
+      widget.store.agendas
+          .where((item) => _sameDate(item.agendaDate, date))
+          .toList()
+        ..sort((a, b) => a.timeLabel.compareTo(b.timeLabel));
 
   Future<void> _showAddScheduleDialog() async {
     final titleCtrl = TextEditingController();
@@ -57,8 +79,9 @@ class _ScheduleTabState extends State<ScheduleTab> {
             children: [
               TextField(
                 controller: titleCtrl,
-                decoration:
-                    const InputDecoration(hintText: 'Contoh: Jalan santai sore'),
+                decoration: const InputDecoration(
+                  hintText: 'Contoh: Jalan santai sore',
+                ),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -68,16 +91,20 @@ class _ScheduleTabState extends State<ScheduleTab> {
               const SizedBox(height: 10),
               DropdownButtonFormField<AgentDomain>(
                 initialValue: selectedAgent,
-                items: [
-                  AgentDomain.fitness,
-                  AgentDomain.nutrition,
-                  AgentDomain.medical,
-                  AgentDomain.behavioral,
-                ]
-                    .map(
-                      (a) => DropdownMenuItem(value: a, child: Text(a.fullName)),
-                    )
-                    .toList(),
+                items:
+                    [
+                          AgentDomain.fitness,
+                          AgentDomain.nutrition,
+                          AgentDomain.medical,
+                          AgentDomain.behavioral,
+                        ]
+                        .map(
+                          (a) => DropdownMenuItem(
+                            value: a,
+                            child: Text(a.fullName),
+                          ),
+                        )
+                        .toList(),
                 onChanged: (val) {
                   if (val != null) setModalState(() => selectedAgent = val);
                 },
@@ -95,8 +122,10 @@ class _ScheduleTabState extends State<ScheduleTab> {
                   widget.store.addAgenda(
                     timeLabel: timeCtrl.text.trim(),
                     title: titleCtrl.text.trim(),
-                    subtitle: 'Jadwal tanggal $_selectedDay ${_months[_monthIndex]}',
+                    subtitle:
+                        'Jadwal tanggal $_selectedDay ${_months[_monthIndex]}',
                     agent: selectedAgent,
+                    agendaDate: _selectedDate,
                   );
                 }
                 Navigator.pop(ctx);
@@ -149,7 +178,10 @@ class _ScheduleTabState extends State<ScheduleTab> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
               icon: const Icon(Icons.add, size: 16),
-              label: const Text('Tambah jadwal', style: TextStyle(fontSize: 12)),
+              label: const Text(
+                'Tambah jadwal',
+                style: TextStyle(fontSize: 12),
+              ),
             ),
           ],
         ),
@@ -179,22 +211,23 @@ class _ScheduleTabState extends State<ScheduleTab> {
               ),
               const SizedBox(height: 8),
               Row(
-                children: const ['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN']
-                    .map(
-                      (d) => Expanded(
-                        child: Center(
-                          child: Text(
-                            d,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: HabitFitColors.textSecondary,
+                children:
+                    const ['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN']
+                        .map(
+                          (d) => Expanded(
+                            child: Center(
+                              child: Text(
+                                d,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: HabitFitColors.textSecondary,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    )
-                    .toList(),
+                        )
+                        .toList(),
               ),
               const SizedBox(height: 8),
               GridView.builder(
@@ -212,12 +245,16 @@ class _ScheduleTabState extends State<ScheduleTab> {
                     return const SizedBox.shrink();
                   }
                   final day = index - leadingBlanks + 1;
-                  final isSelected = day == _selectedDay;
-                  final hasWorkout = day % 2 == 1 && day <= 29;
-                  final allDone = day < 18 && day % 3 == 2;
+                  final date = DateTime(_year, _monthIndex + 1, day);
+                  final dayAgendas = _agendasForDate(date);
+                  final isSelected = _sameDate(date, _selectedDate);
+                  final hasWorkout = dayAgendas.isNotEmpty;
+                  final allDone =
+                      hasWorkout &&
+                      dayAgendas.every((item) => item.isCompleted);
                   return InkWell(
                     borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() => _selectedDay = day),
+                    onTap: () => setState(() => _selectedDate = date),
                     child: Container(
                       decoration: BoxDecoration(
                         color: isSelected
@@ -277,6 +314,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
           ),
         ),
         const SizedBox(height: 16),
+        _buildSelectedDayAgenda(),
+        const SizedBox(height: 16),
         FlatCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,7 +374,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
                               ),
                             ),
                             Text(
-                              '${r.dayOfWeek} · ${r.timeLabel} · ${r.durationMinutes} menit',
+                              '${r.dayOfWeek} Â· ${r.timeLabel} Â· ${r.durationMinutes} menit',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: HabitFitColors.textSecondary,
@@ -356,6 +395,80 @@ class _ScheduleTabState extends State<ScheduleTab> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSelectedDayAgenda() {
+    final items = _agendasForDate(_selectedDate);
+    return FlatCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Kegiatan ${_selectedDay} ${_months[_monthIndex]}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          if (items.isEmpty)
+            const Text(
+              'Belum ada kegiatan AI untuk tanggal ini.',
+              style: TextStyle(
+                fontSize: 14,
+                color: HabitFitColors.textSecondary,
+              ),
+            )
+          else
+            ...items.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.timeLabel,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: HabitFitColors.primaryOrange,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.subtitle,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: HabitFitColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      item.isCompleted
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      color: item.isCompleted
+                          ? HabitFitColors.nutrition
+                          : HabitFitColors.border,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,7 +11,7 @@ class HabitFitStore extends ChangeNotifier {
   final HabitFitApiService _apiService;
 
   HabitFitStore({HabitFitApiService? apiService})
-      : _apiService = apiService ?? HabitFitApiService();
+    : _apiService = apiService ?? HabitFitApiService();
 
   UserProfile profile = UserProfile();
 
@@ -18,7 +19,7 @@ class HabitFitStore extends ChangeNotifier {
   double targetProteinG = 101;
   int streakDays = 7;
   bool medicalVetoTriggered = true;
-  String medicalAdjustmentNote = 'Defisit 500 → 300 kkal';
+  String medicalAdjustmentNote = 'Defisit 500 â†’ 300 kkal';
   String medicalAdjustmentDetail = 'Riwayat maag; jadwal makan dibagi 4 kali';
   String coordinatorBanner =
       'Rencana hari ini siap. Latihan jogging ringan pukul 06.00. Catat sarapanmu di tab Nutrisi.';
@@ -28,6 +29,7 @@ class HabitFitStore extends ChangeNotifier {
   bool isDeliberating = false;
   bool usedLiveAi = false;
   String? lastProviderSummary;
+  String? latestDeliberationSummary;
 
   List<AgentDeliberationMessage> deliberationMessages = [];
 
@@ -36,7 +38,7 @@ class HabitFitStore extends ChangeNotifier {
       id: 'a1',
       timeLabel: '06.00',
       title: 'Jogging ringan',
-      subtitle: '30 menit · Latihan pagi',
+      subtitle: '30 menit Â· Latihan pagi',
       agent: AgentDomain.fitness,
       isCompleted: true,
     ),
@@ -178,16 +180,20 @@ class HabitFitStore extends ChangeNotifier {
   }
 
   List<RecommendedMeal> get safeRecommendedMeals {
-    final userAllergies =
-        profile.foodAllergies.map((e) => e.toLowerCase()).toSet();
-    final userConditions =
-        profile.medicalHistory.map((e) => e.toLowerCase()).toSet();
+    final userAllergies = profile.foodAllergies
+        .map((e) => e.toLowerCase())
+        .toSet();
+    final userConditions = profile.medicalHistory
+        .map((e) => e.toLowerCase())
+        .toSet();
 
     return allRecommendedMeals.where((meal) {
-      final hasAllergy = meal.allergens
-          .any((a) => userAllergies.contains(a.toLowerCase()));
-      final hasContra = meal.contraindications
-          .any((c) => userConditions.contains(c.toLowerCase()));
+      final hasAllergy = meal.allergens.any(
+        (a) => userAllergies.contains(a.toLowerCase()),
+      );
+      final hasContra = meal.contraindications.any(
+        (c) => userConditions.contains(c.toLowerCase()),
+      );
       return !hasAllergy && !hasContra;
     }).toList();
   }
@@ -235,6 +241,7 @@ class HabitFitStore extends ChangeNotifier {
   Future<void> runMultiAgentDeliberation() async {
     isDeliberating = true;
     usedLiveAi = false;
+    latestDeliberationSummary = null;
     deliberationMessages = _buildLocalDeliberationPreview();
     notifyListeners();
 
@@ -243,8 +250,10 @@ class HabitFitStore extends ChangeNotifier {
       userId = Supabase.instance.client.auth.currentUser?.id;
     }
 
-    final liveResult =
-        await _apiService.runMultiAgentConsultation(profile, userId: userId);
+    final liveResult = await _apiService.runMultiAgentConsultation(
+      profile,
+      userId: userId,
+    );
 
     if (liveResult != null && liveResult['agent_reasoning'] is Map) {
       usedLiveAi = true;
@@ -294,16 +303,21 @@ class HabitFitStore extends ChangeNotifier {
           }),
         ];
       }
-      lastProviderSummary =
-          (liveResult['fallback_triggered'] == true) ? 'OpenRouter (Failover)' : 'Gemini / OpenRouter';
+      lastProviderSummary = (liveResult['fallback_triggered'] == true)
+          ? 'OpenRouter (Failover)'
+          : 'Gemini / OpenRouter';
+      latestDeliberationSummary = liveResult['summary']?.toString();
+      _applyAiAgenda(liveResult['today_plan']);
     } else {
       // Deterministic clinical baseline when API keys are not yet filled.
       targetCalories = _estimateTargetCalories();
       targetProteinG = (profile.weightKg * 1.4).roundToDouble();
-      medicalVetoTriggered = profile.medicalHistory.isNotEmpty ||
-          profile.foodAllergies.isNotEmpty;
+      medicalVetoTriggered =
+          profile.medicalHistory.isNotEmpty || profile.foodAllergies.isNotEmpty;
       deliberationMessages = _buildLocalDeliberationPreview();
-      lastProviderSummary = 'Mode Simulasi Lokal (API Key belum diisi)';
+      lastProviderSummary = _apiService.lastError == null
+          ? 'Mode Simulasi Lokal (backend tidak memberikan hasil AI)'
+          : 'Mode Simulasi Lokal â€” ${_apiService.lastError}';
     }
 
     isDeliberating = false;
@@ -312,16 +326,23 @@ class HabitFitStore extends ChangeNotifier {
 
   int _estimateTargetCalories() {
     final bmr = profile.sex == 'male'
-        ? (10 * profile.weightKg) + (6.25 * profile.heightCm) - (5 * profile.age) + 5
-        : (10 * profile.weightKg) + (6.25 * profile.heightCm) - (5 * profile.age) - 161;
+        ? (10 * profile.weightKg) +
+              (6.25 * profile.heightCm) -
+              (5 * profile.age) +
+              5
+        : (10 * profile.weightKg) +
+              (6.25 * profile.heightCm) -
+              (5 * profile.age) -
+              161;
     final factor = switch (profile.activityLevel.toLowerCase()) {
       'rendah' => 1.25,
       'tinggi' => 1.6,
       _ => 1.45,
     };
     final tdee = (bmr * factor).round();
-    final hasMaag = profile.medicalHistory
-        .any((c) => c.toLowerCase().contains('maag'));
+    final hasMaag = profile.medicalHistory.any(
+      (c) => c.toLowerCase().contains('maag'),
+    );
     if (profile.goal == 'Turunkan berat badan') {
       return (tdee - (hasMaag ? 300 : 500)).clamp(1400, 3500);
     }
@@ -338,8 +359,9 @@ class HabitFitStore extends ChangeNotifier {
     final condStr = profile.medicalHistory.isEmpty
         ? 'tanpa riwayat kondisi khusus'
         : 'riwayat ${profile.medicalHistory.join(', ').toLowerCase()}';
-    final hasMaag = profile.medicalHistory
-        .any((c) => c.toLowerCase().contains('maag'));
+    final hasMaag = profile.medicalHistory.any(
+      (c) => c.toLowerCase().contains('maag'),
+    );
     final workoutHour = profile.busiestTime == 'Siang' ? '06.00' : '17.00';
 
     return [
@@ -364,9 +386,9 @@ class HabitFitStore extends ChangeNotifier {
       ),
       const AgentDeliberationMessage(
         agent: AgentDomain.fitness,
+
         tag: 'Usulan 2',
-        message:
-            'Saya usulkan 4 sesi per minggu: jogging ringan, bersepeda, latihan beban.',
+        message: 'Saya usulkan 4 sesi per minggu: jogging ringan, bersepeda, latihan beban.',
       ),
       AgentDeliberationMessage(
         agent: AgentDomain.behavioral,
@@ -375,6 +397,43 @@ class HabitFitStore extends ChangeNotifier {
             'Waktu tersibukmu ${profile.busiestTime.toLowerCase()}, jadi latihan saya letakkan pukul $workoutHour.',
       ),
     ];
+  }
+
+  void _applyAiAgenda(dynamic rawPlan) {
+    if (rawPlan is! Map) return;
+    final today = DateTime.now();
+    agendas.removeWhere(
+      (item) =>
+          item.agendaDate.year == today.year &&
+          item.agendaDate.month == today.month &&
+          item.agendaDate.day == today.day &&
+          item.id.startsWith('ai_'),
+    );
+
+    final sections = <String, AgentDomain>{
+      'nutrition': AgentDomain.nutrition,
+      'movement': AgentDomain.fitness,
+      'habit': AgentDomain.behavioral,
+    };
+    var sequence = 0;
+    for (final entry in sections.entries) {
+      final values = rawPlan[entry.key];
+      if (values is! List) continue;
+      for (final value in values) {
+        final title = value.toString().trim();
+        if (title.isEmpty) continue;
+        agendas.add(
+          AgendaItem(
+            id: 'ai_${today.millisecondsSinceEpoch}_${sequence++}',
+            agendaDate: today,
+            timeLabel: entry.key == 'movement' ? '06.00' : 'Hari ini',
+            title: title,
+            subtitle: 'Rencana ${entry.key} dari AI',
+            agent: entry.value,
+          ),
+        );
+      }
+    }
   }
 
   AgentDomain _domainFromName(String name) {
@@ -400,6 +459,7 @@ class HabitFitStore extends ChangeNotifier {
     required String title,
     required String subtitle,
     required AgentDomain agent,
+    DateTime? agendaDate,
   }) {
     agendas.add(
       AgendaItem(
@@ -408,6 +468,7 @@ class HabitFitStore extends ChangeNotifier {
         title: title,
         subtitle: subtitle,
         agent: agent,
+        agendaDate: agendaDate,
       ),
     );
     notifyListeners();
@@ -465,9 +526,9 @@ class HabitFitStore extends ChangeNotifier {
       'fat_g': 9,
       'is_safe': true,
       'medical_safety_status': 'safe',
-      'medical_warning':
-          'Aman untuk riwayat maag dan bebas kacang/seafood. (Isi GEMINI_API_KEY di .env untuk analisis foto AI langsung).',
-      'nutrition_note': 'Sumber protein lembut dengan indeks iritasi lambung rendah.',
+      'medical_warning': 'Aman untuk riwayat maag dan bebas kacang/seafood. (Isi GEMINI_API_KEY di .env untuk analisis foto AI langsung).',
+      'nutrition_note':
+          'Sumber protein lembut dengan indeks iritasi lambung rendah.',
       'provider_used': 'local-preview',
     };
   }
@@ -477,8 +538,18 @@ class HabitFitStore extends ChangeNotifier {
     final delta = double.parse((newWeight - prev).toStringAsFixed(1));
     final now = DateTime.now();
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final label = '${now.day} ${months[now.month - 1]}';
     weightHistory.add(

@@ -202,17 +202,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     onPressed: _fillSample,
                     child: const Text('Coba dengan data contoh'),
                   ),
-                  const SizedBox(height: 12),
-                  const Center(
-                    child: Text(
-                      'Versi prototipe: mendukung Supabase Auth atau mode lokal otomatis.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: HabitFitColors.textSecondary,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),

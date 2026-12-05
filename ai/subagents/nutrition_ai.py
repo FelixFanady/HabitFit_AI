@@ -36,6 +36,9 @@ After the shared 'Pertimbangan auditabel' section, use these exact headings:
 6. 'Batasan & data berikutnya' — list safety caveats and the most important missing
    details that would improve the next estimate.
 
+Setelah bagian 1–6 selesai, tambahkan heading 'Ringkasan utama' dan tepat 1 kalimat
+berbahasa Indonesia yang merangkum keseluruhan usulan nutrisi untuk pengguna hari ini.
+
 Keep the plan compact, culturally adaptable, and operational: a user should be able to
 choose the next meal without calculating everything themselves."""
 

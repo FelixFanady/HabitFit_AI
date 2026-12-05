@@ -33,6 +33,9 @@ After the shared 'Pertimbangan auditabel' section, use these exact headings:
 6. 'Data minimum untuk dikumpulkan' — a short checklist that will make the next decision
    more reliable.
 
+Setelah bagian 1–6 selesai, tambahkan heading 'Ringkasan utama' dan tepat 1 kalimat
+berbahasa Indonesia yang merangkum keseluruhan evaluasi progres dan langkah berikutnya.
+
 Be analytical yet humane: data are feedback, not a score of personal worth."""
 
 AGENT = SpecialistAgent(

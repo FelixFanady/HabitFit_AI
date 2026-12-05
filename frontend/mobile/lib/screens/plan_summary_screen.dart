@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/habitfit_models.dart';
 import '../state/habitfit_store.dart';
 import '../theme/habitfit_theme.dart';
@@ -133,8 +134,7 @@ class PlanSummaryScreen extends StatelessWidget {
                           domain: AgentDomain.medical,
                           icon: Icons.health_and_safety_outlined,
                           title: allergiesLabel,
-                          subtitle:
-                              'Hindari makanan pedas dan telat makan',
+                          subtitle: 'Hindari makanan pedas dan telat makan',
                         ),
                         const Divider(color: HabitFitColors.border, height: 20),
                         const _ConsensusRow(

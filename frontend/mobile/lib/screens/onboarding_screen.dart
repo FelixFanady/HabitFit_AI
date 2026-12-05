@@ -24,6 +24,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
   late final TextEditingController _heightCtrl;
   late final TextEditingController _weightCtrl;
   late final TextEditingController _targetWeightCtrl;
+  late final TextEditingController _customAllergyCtrl;
+  late final TextEditingController _customConditionCtrl;
+
 
   static const _allergyOptions = [
     'Tidak ada',
@@ -50,6 +53,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     _weightCtrl = TextEditingController(text: p.weightKg.round().toString());
     _targetWeightCtrl =
         TextEditingController(text: p.targetWeightKg.round().toString());
+    _customAllergyCtrl = TextEditingController();
+    _customConditionCtrl = TextEditingController();
   }
 
   @override
@@ -58,6 +63,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     _heightCtrl.dispose();
     _weightCtrl.dispose();
     _targetWeightCtrl.dispose();
+    _customAllergyCtrl.dispose();
+    _customConditionCtrl.dispose();
     super.dispose();
   }
 
@@ -312,7 +319,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
         _MultiChipSection(
           title: 'Alergi makanan',
           icon: Icons.restaurant_outlined,
-          options: _allergyOptions,
+          options: {
+            ..._allergyOptions,
+            ...p.foodAllergies,
+          }.toList(),
           selectedValues: p.foodAllergies,
           onToggle: (val) => setState(() {
             if (val == 'Tidak ada') {
@@ -324,11 +334,47 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
             }
           }),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _customAllergyCtrl,
+          decoration: InputDecoration(
+            hintText: 'Tambahkan alergi lain (misal: Berry)',
+            hintStyle: const TextStyle(fontSize: 13),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.add_circle_outline, size: 20),
+              onPressed: () {
+                final val = _customAllergyCtrl.text.trim();
+                if (val.isNotEmpty) {
+                  setState(() {
+                    if (!p.foodAllergies.contains(val)) {
+                      p.foodAllergies.add(val);
+                    }
+                    _customAllergyCtrl.clear();
+                  });
+                }
+              },
+            ),
+          ),
+          onSubmitted: (val) {
+            final t = val.trim();
+            if (t.isNotEmpty) {
+              setState(() {
+                if (!p.foodAllergies.contains(t)) {
+                  p.foodAllergies.add(t);
+                }
+                _customAllergyCtrl.clear();
+              });
+            }
+          },
+        ),
+        const SizedBox(height: 24),
         _MultiChipSection(
           title: 'Riwayat kondisi',
           icon: Icons.medical_information_outlined,
-          options: _conditionOptions,
+          options: {
+            ..._conditionOptions,
+            ...p.medicalHistory,
+          }.toList(),
           selectedValues: p.medicalHistory,
           onToggle: (val) => setState(() {
             if (val == 'Tidak ada') {
@@ -340,7 +386,40 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
             }
           }),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _customConditionCtrl,
+          decoration: InputDecoration(
+            hintText: 'Tambahkan kondisi lain (misal: Asma)',
+            hintStyle: const TextStyle(fontSize: 13),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.add_circle_outline, size: 20),
+              onPressed: () {
+                final val = _customConditionCtrl.text.trim();
+                if (val.isNotEmpty) {
+                  setState(() {
+                    if (!p.medicalHistory.contains(val)) {
+                      p.medicalHistory.add(val);
+                    }
+                    _customConditionCtrl.clear();
+                  });
+                }
+              },
+            ),
+          ),
+          onSubmitted: (val) {
+            final t = val.trim();
+            if (t.isNotEmpty) {
+              setState(() {
+                if (!p.medicalHistory.contains(t)) {
+                  p.medicalHistory.add(t);
+                }
+                _customConditionCtrl.clear();
+              });
+            }
+          },
+        ),
+        const SizedBox(height: 24),
         FlatCard(
           color: HabitFitColors.softBlueTint,
           child: Row(

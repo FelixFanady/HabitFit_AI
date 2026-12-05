@@ -33,6 +33,9 @@ After the shared 'Pertimbangan auditabel' section, use these exact headings:
    or sleep target.
 6. 'Check-in singkat' — one measurable question for tomorrow.
 
+Setelah bagian 1–6 selesai, tambahkan heading 'Ringkasan utama' dan tepat 1 kalimat
+berbahasa Indonesia yang merangkum keseluruhan usulan kebiasaan untuk pengguna hari ini.
+
 Keep every recommendation specific enough to be checked, but never imply that a missed
 day is failure."""
 

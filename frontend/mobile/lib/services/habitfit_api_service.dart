@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
@@ -7,6 +8,7 @@ import '../models/habitfit_models.dart';
 
 class HabitFitApiService {
   final http.Client _client;
+  String? lastError;
 
   HabitFitApiService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -30,6 +32,7 @@ class HabitFitApiService {
     UserProfile profile, {
     String? userId,
   }) async {
+    lastError = null;
     try {
       final body = profile.toBackendPayload();
       if (userId != null) {
@@ -45,10 +48,26 @@ class HabitFitApiService {
       if (resp.statusCode == 200) {
         return jsonDecode(resp.body) as Map<String, dynamic>;
       }
-    } catch (_) {
-      return null;
+      lastError =
+          'Backend mengembalikan HTTP ${resp.statusCode}: ${_errorBody(resp.body)}';
+    } on http.ClientException catch (error) {
+      lastError = 'Backend tidak dapat dihubungi: ${error.message}';
+    } on FormatException catch (error) {
+      lastError = 'Respons backend tidak valid: ${error.message}';
+    } catch (error) {
+      lastError = 'Request AI gagal: $error';
     }
     return null;
+  }
+
+  String _errorBody(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['detail'] != null) {
+        return decoded['detail'].toString();
+      }
+    } catch (_) {}
+    return body.isEmpty ? 'tanpa detail' : body;
   }
 
   Future<Map<String, dynamic>?> analyzeFoodPhoto({

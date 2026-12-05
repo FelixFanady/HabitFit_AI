@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../theme/habitfit_theme.dart';
 
 enum AgentDomain {
@@ -111,8 +112,8 @@ class UserProfile {
     this.wakeTime = '05:30',
     this.busiestTime = 'Siang',
     this.goal = 'Turunkan berat badan',
-  })  : foodAllergies = foodAllergies ?? ['Kacang', 'Seafood'],
-        medicalHistory = medicalHistory ?? ['Maag'];
+  }) : foodAllergies = foodAllergies ?? ['Kacang', 'Seafood'],
+       medicalHistory = medicalHistory ?? ['Maag'];
 
   double get bmi {
     final meters = heightCm / 100;
@@ -160,6 +161,7 @@ class AgendaItem {
   final String title;
   final String subtitle;
   final AgentDomain agent;
+  final DateTime agendaDate;
   bool isCompleted;
 
   AgendaItem({
@@ -168,8 +170,13 @@ class AgendaItem {
     required this.title,
     required this.subtitle,
     required this.agent,
+    DateTime? agendaDate,
     this.isCompleted = false,
-  });
+  }) : agendaDate = DateTime(
+         (agendaDate ?? DateTime.now()).year,
+         (agendaDate ?? DateTime.now()).month,
+         (agendaDate ?? DateTime.now()).day,
+       );
 }
 
 class WeeklyRoutine {

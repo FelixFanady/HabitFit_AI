@@ -34,6 +34,10 @@ After the shared 'Pertimbangan auditabel' section, use these exact headings:
 5. 'Pemulihan & stop rules' — sleep, hydration, soreness/pain distinction, and when to
    stop/seek assessment.
 
+Setelah bagian 1–5 selesai, tambahkan heading 'Ringkasan utama' dan tepat 1 kalimat
+berbahasa Indonesia yang merangkum keseluruhan usulan latihan untuk pengguna; kalimat
+harus konkret, mudah dipahami, dan dapat dilakukan pengguna hari ini.
+
 Use exact exercise cues only when they are essential. Favor accessible names and safe
 form reminders over a long catalog of exercises."""
 
