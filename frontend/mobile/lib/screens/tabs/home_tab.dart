@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../state/habitfit_store.dart';
 import '../../theme/habitfit_theme.dart';
 import '../../widgets/habitfit_components.dart';
@@ -7,11 +8,7 @@ class HomeTab extends StatelessWidget {
   final HabitFitStore store;
   final ValueChanged<int> onSwitchTab;
 
-  const HomeTab({
-    super.key,
-    required this.store,
-    required this.onSwitchTab,
-  });
+  const HomeTab({super.key, required this.store, required this.onSwitchTab});
 
   @override
   Widget build(BuildContext context) {
@@ -20,8 +17,9 @@ class HomeTab extends StatelessWidget {
     final proteinProgress = store.targetProteinG > 0
         ? (store.consumedProtein / store.targetProteinG).clamp(0.0, 1.0)
         : 0.0;
-    final remainingKg =
-        (store.latestWeight - p.targetWeightKg).abs().toStringAsFixed(1);
+    final remainingKg = (store.latestWeight - p.targetWeightKg)
+        .abs()
+        .toStringAsFixed(1);
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -53,9 +51,7 @@ class HomeTab extends StatelessWidget {
               radius: 22,
               backgroundColor: HabitFitColors.softBlueTint,
               child: Text(
-                p.displayName.isNotEmpty
-                    ? p.displayName[0].toUpperCase()
-                    : 'H',
+                p.displayName.isNotEmpty ? p.displayName[0].toUpperCase() : 'H',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -121,7 +117,10 @@ class HomeTab extends StatelessWidget {
                     child: Text(
                       'Asupan hari ini',
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -250,13 +249,17 @@ class HomeTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              ...List.generate(store.agendas.length, (idx) {
-                final item = store.agendas[idx];
-                return Column(
-                  children: [
-                    if (idx > 0)
+              SizedBox(
+                height: 210,
+                child: ListView.separated(
+                  itemCount: store.agendas.length,
+                  padding: EdgeInsets.zero,
+                  physics: const ClampingScrollPhysics(),
+                  separatorBuilder: (_, __) =>
                       const Divider(color: HabitFitColors.border, height: 1),
-                    InkWell(
+                  itemBuilder: (context, idx) {
+                    final item = store.agendas[idx];
+                    return InkWell(
                       onTap: () => store.toggleAgenda(item.id),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 11),
@@ -336,10 +339,10 @@ class HomeTab extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ),
-                  ],
-                );
-              }),
+                    );
+                  },
+                ),
+              ),
               const Divider(color: HabitFitColors.border, height: 1),
               InkWell(
                 onTap: () => onSwitchTab(1),
@@ -376,10 +379,13 @@ class HomeTab extends StatelessWidget {
             Expanded(
               child: _MiniStatCard(
                 label: 'Sekarang',
-                value: store.latestWeight.toStringAsFixed(1).replaceAll('.', ','),
+                value: store.latestWeight
+                    .toStringAsFixed(1)
+                    .replaceAll('.', ','),
                 unit: 'kg',
                 valueColor: HabitFitColors.textPrimary,
-                footnote: 'BMI ${p.bmi.toStringAsFixed(1).replaceAll('.', ',')}',
+                footnote:
+                    'BMI ${p.bmi.toStringAsFixed(1).replaceAll('.', ',')}',
               ),
             ),
             const SizedBox(width: 8),
