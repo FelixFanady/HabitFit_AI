@@ -23,6 +23,52 @@ class PlanSummaryScreen extends StatelessWidget {
     final allergiesLabel = p.foodAllergies.isEmpty
         ? 'Tidak ada alergi tercatat'
         : 'Bebas ${p.foodAllergies.join(' dan ').toLowerCase()}';
+    String compactConclusion(String text) {
+      final words = text
+          .replaceAll(RegExp(r'^[\s\-•\d.)]+'), '')
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((word) => word.isNotEmpty)
+          .take(5)
+          .toList();
+      return words.join(' ');
+    }
+
+    String aiMessage(AgentDomain domain, String fallback) {
+      final messages = store.deliberationMessages.where(
+        (message) => message.agent == domain,
+      );
+      return compactConclusion(
+        messages.isEmpty ? fallback : messages.last.message,
+      );
+    }
+
+    final coordinatorSummary = store.latestDeliberationSummary?.trim();
+    final summary = compactConclusion(
+      coordinatorSummary == null || coordinatorSummary.isEmpty
+          ? aiMessage(
+              AgentDomain.coordinator,
+              'Lima AI menyusun rencana personal untukmu.',
+            )
+          : coordinatorSummary,
+    );
+    final nutritionSummary = aiMessage(
+      AgentDomain.nutrition,
+      'Target nutrisi sesuai kebutuhan harianmu.',
+    );
+    final medicalSummary = aiMessage(AgentDomain.medical, allergiesLabel);
+    final fitnessSummary = aiMessage(
+      AgentDomain.fitness,
+      'Latihan sesuai kemampuan dan waktumu.',
+    );
+    final behavioralSummary = aiMessage(
+      AgentDomain.behavioral,
+      'Kebiasaan mengikuti rutinitas harianmu.',
+    );
+    final progressSummary = aiMessage(
+      AgentDomain.progress,
+      'Progres dievaluasi secara berkala.',
+    );
 
     return Scaffold(
       body: SafeArea(
@@ -109,7 +155,7 @@ class PlanSummaryScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Hasil kesepakatan lima agen dan Coordinator untuk ${p.displayName}.',
+                          summary,
                           style: const TextStyle(
                             fontSize: 13,
                             color: Color(0xFFEAF0F8),
@@ -126,37 +172,35 @@ class PlanSummaryScreen extends StatelessWidget {
                           domain: AgentDomain.nutrition,
                           icon: Icons.restaurant,
                           title: '${store.targetCalories} kkal per hari',
-                          subtitle:
-                              'Protein ${store.targetProteinG.round()} g · defisit aman',
+                          subtitle: nutritionSummary,
                         ),
                         const Divider(color: HabitFitColors.border, height: 20),
                         _ConsensusRow(
                           domain: AgentDomain.medical,
                           icon: Icons.health_and_safety_outlined,
                           title: allergiesLabel,
-                          subtitle: 'Hindari makanan pedas dan telat makan',
+                          subtitle: medicalSummary,
                         ),
                         const Divider(color: HabitFitColors.border, height: 20),
-                        const _ConsensusRow(
+                        _ConsensusRow(
                           domain: AgentDomain.fitness,
                           icon: Icons.fitness_center,
-                          title: '4 sesi latihan per minggu',
-                          subtitle: 'Sen, Rab, Jum, Sab',
+                          title: 'Rencana Fitness AI',
+                          subtitle: fitnessSummary,
                         ),
                         const Divider(color: HabitFitColors.border, height: 20),
-                        const _ConsensusRow(
+                        _ConsensusRow(
                           domain: AgentDomain.behavioral,
                           icon: Icons.schedule,
-                          title: 'Latihan pukul 06.00',
-                          subtitle: 'Minum 8 gelas air · tidur sebelum 22.30',
+                          title: 'Rencana Behavioral AI',
+                          subtitle: behavioralSummary,
                         ),
                         const Divider(color: HabitFitColors.border, height: 20),
                         _ConsensusRow(
                           domain: AgentDomain.progress,
                           icon: Icons.track_changes,
                           title: 'Target ${p.targetWeightKg.round()} kg',
-                          subtitle:
-                              'Sekitar 20 minggu · evaluasi tiap 2 minggu',
+                          subtitle: progressSummary,
                         ),
                       ],
                     ),
