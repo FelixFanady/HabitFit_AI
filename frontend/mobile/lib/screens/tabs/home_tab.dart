@@ -402,7 +402,7 @@ class HomeTab extends StatelessWidget {
             Expanded(
               child: _MiniStatCard(
                 label: 'Runtun',
-                value: '${store.streakDays}',
+                value: '${store.consistencyDays}',
                 unit: 'hari',
                 valueColor: HabitFitColors.primaryBlue,
                 footnote: 'Aktif beruntun',

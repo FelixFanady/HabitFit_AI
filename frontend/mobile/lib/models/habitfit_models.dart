@@ -241,12 +241,14 @@ class WeightEntry {
   final String dateLabel;
   final double weightKg;
   final double deltaKg;
+  final DateTime recordedAt;
 
-  const WeightEntry({
+  WeightEntry({
     required this.dateLabel,
     required this.weightKg,
     required this.deltaKg,
-  });
+    DateTime? recordedAt,
+  }) : recordedAt = recordedAt ?? DateTime.now();
 }
 
 class AgentDeliberationMessage {

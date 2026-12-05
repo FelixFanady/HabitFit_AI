@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../state/habitfit_store.dart';
 import '../../theme/habitfit_theme.dart';
 import '../../widgets/habitfit_components.dart';
@@ -29,12 +30,15 @@ class _ProgressTabState extends State<ProgressTab> {
   }
 
   void _saveWeight() {
-    final parsed =
-        double.tryParse(_weightCtrl.text.replaceAll(',', '.').trim());
+    final parsed = double.tryParse(
+      _weightCtrl.text.replaceAll(',', '.').trim(),
+    );
     if (parsed != null && parsed >= 20 && parsed <= 400) {
       widget.store.addWeightEntry(parsed);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Berat ${parsed.toStringAsFixed(1)} kg disimpan.')),
+        SnackBar(
+          content: Text('Berat ${parsed.toStringAsFixed(1)} kg disimpan.'),
+        ),
       );
     }
   }
@@ -47,9 +51,13 @@ class _ProgressTabState extends State<ProgressTab> {
         : store.profile.weightKg;
     final targetW = store.profile.targetWeightKg;
     final totalGoalDiff = (startW - targetW).abs();
-    final achievedDiff = (startW - store.latestWeight).clamp(0.0, totalGoalDiff);
-    final goalPercent =
-        totalGoalDiff > 0 ? (achievedDiff / totalGoalDiff).clamp(0.0, 1.0) : 0.0;
+    final achievedDiff = (startW - store.latestWeight).clamp(
+      0.0,
+      totalGoalDiff,
+    );
+    final goalPercent = totalGoalDiff > 0
+        ? (achievedDiff / totalGoalDiff).clamp(0.0, 1.0)
+        : 0.0;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -85,7 +93,7 @@ class _ProgressTabState extends State<ProgressTab> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Dievaluasi Progress AI setiap 2 minggu.',
+          'Evaluasi mengikuti catatan dan analisis Progress AI.',
           style: TextStyle(fontSize: 13, color: HabitFitColors.textSecondary),
         ),
         const SizedBox(height: 16),
@@ -119,8 +127,10 @@ class _ProgressTabState extends State<ProgressTab> {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: HabitFitColors.softOrangeTint,
                       borderRadius: BorderRadius.circular(9999),
@@ -175,8 +185,10 @@ class _ProgressTabState extends State<ProgressTab> {
                         ),
                         textAlign: TextAlign.right,
                         decoration: const InputDecoration(
-                          contentPadding:
-                              EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
                           suffixText: 'kg',
                         ),
                       ),
@@ -188,7 +200,10 @@ class _ProgressTabState extends State<ProgressTab> {
                         minimumSize: const Size(0, 36),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
-                      child: const Text('Simpan', style: TextStyle(fontSize: 12)),
+                      child: const Text(
+                        'Simpan',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
@@ -246,7 +261,7 @@ class _ProgressTabState extends State<ProgressTab> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${store.streakDays} hari',
+                      '${store.consistencyDays} hari',
                       style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -317,7 +332,7 @@ class _ProgressTabState extends State<ProgressTab> {
                   const SizedBox(width: 8),
                   const Flexible(
                     child: Text(
-                      'estimasi awal 20 minggu',
+                      'berdasarkan progres tercatat',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
@@ -357,7 +372,7 @@ class _ProgressTabState extends State<ProgressTab> {
               ),
               const SizedBox(height: 6),
               Text(
-                store.progressEvalNote,
+                store.progressAiEvaluation,
                 style: const TextStyle(fontSize: 13, height: 1.4),
               ),
             ],
@@ -386,7 +401,9 @@ class _ProgressTabState extends State<ProgressTab> {
                 ],
               ),
               const SizedBox(height: 8),
-              ...store.weightHistory.reversed.take(4).map(
+              ...store.weightHistory.reversed
+                  .take(4)
+                  .map(
                     (entry) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Row(

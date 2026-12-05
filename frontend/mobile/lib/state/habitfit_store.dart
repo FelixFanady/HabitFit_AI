@@ -17,14 +17,12 @@ class HabitFitStore extends ChangeNotifier {
 
   int targetCalories = 2300;
   double targetProteinG = 101;
-  int streakDays = 7;
   bool medicalVetoTriggered = true;
   String medicalAdjustmentNote = 'Defisit 500 → 300 kkal';
   String medicalAdjustmentDetail = 'Riwayat maag; jadwal makan dibagi 4 kali';
   String coordinatorBanner =
       'Rencana hari ini siap. Latihan jogging ringan pukul 06.00. Catat sarapanmu di tab Nutrisi.';
-  String progressEvalNote =
-      'Turun 0,4 kg per minggu, sesuai rencana (0,3 kg). Rencana dipertahankan 2 minggu lagi.';
+  String progressEvalNote = 'Progress AI akan mengevaluasi catatanmu.';
 
   bool isDeliberating = false;
   bool usedLiveAi = false;
@@ -173,77 +171,46 @@ class HabitFitStore extends ChangeNotifier {
     }
   }
 
-  List<MealLog> loggedMeals = [
-    MealLog(
-      id: 'm1',
-      name: 'Bubur ayam',
-      caloriesKcal: 340,
-      proteinG: 16,
-      safetyStatus: 'safe',
-      loggedAt: DateTime.now(),
-    ),
-  ];
+  List<MealLog> loggedMeals = [];
 
-  final List<RecommendedMeal> allRecommendedMeals = const [
-    RecommendedMeal(
-      id: 'rec1',
-      name: 'Salad ayam',
-      caloriesKcal: 320,
-      proteinG: 28,
-    ),
-    RecommendedMeal(
-      id: 'rec2',
-      name: 'Kentang rebus + dada ayam',
-      caloriesKcal: 400,
-      proteinG: 35,
-    ),
-    RecommendedMeal(
-      id: 'rec3',
-      name: 'Ayam panggang + sayur rebus',
-      caloriesKcal: 390,
-      proteinG: 34,
-    ),
-    RecommendedMeal(
-      id: 'rec4',
-      name: 'Tahu kukus + sambal tomat',
-      caloriesKcal: 180,
-      proteinG: 14,
-      isSpicy: true,
-    ),
-    RecommendedMeal(
-      id: 'rec5',
-      name: 'Gado-gado bumbu kacang',
-      caloriesKcal: 420,
-      proteinG: 18,
-      isSpicy: true,
-      allergens: ['Kacang'],
-      contraindications: ['Maag'],
-    ),
-    RecommendedMeal(
-      id: 'rec6',
-      name: 'Udang saus padang',
-      caloriesKcal: 360,
-      proteinG: 29,
-      isSpicy: true,
-      allergens: ['Seafood'],
-      contraindications: ['Maag'],
-    ),
-    RecommendedMeal(
-      id: 'rec7',
-      name: 'Pepes ikan kembung',
-      caloriesKcal: 310,
-      proteinG: 27,
-      allergens: ['Seafood'],
-    ),
-  ];
+  List<WeightEntry> weightHistory = _createInitialWeightHistory();
 
-  List<WeightEntry> weightHistory = [
-    const WeightEntry(dateLabel: '20 Sep', weightKg: 72.0, deltaKg: 0.0),
-    const WeightEntry(dateLabel: '27 Sep', weightKg: 71.6, deltaKg: -0.4),
-    const WeightEntry(dateLabel: '4 Okt', weightKg: 71.3, deltaKg: -0.3),
-    const WeightEntry(dateLabel: '11 Okt', weightKg: 70.9, deltaKg: -0.4),
-    const WeightEntry(dateLabel: '18 Okt', weightKg: 70.6, deltaKg: -0.3),
-  ];
+  static List<WeightEntry> _createInitialWeightHistory() {
+    final today = DateTime.now();
+    const weights = [72.0, 71.6, 71.3, 70.9, 70.6];
+    return List.generate(weights.length, (index) {
+      final recordedAt = DateTime(
+        today.year,
+        today.month,
+        today.day,
+      ).subtract(Duration(days: (weights.length - index - 1) * 7));
+      final previous = index == 0 ? weights[index] : weights[index - 1];
+      return WeightEntry(
+        dateLabel: _formatWeightDate(recordedAt),
+        weightKg: weights[index],
+        deltaKg: double.parse((weights[index] - previous).toStringAsFixed(1)),
+        recordedAt: recordedAt,
+      );
+    });
+  }
+
+  static String _formatWeightDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
 
   DateTime _todayOnly() {
     final now = DateTime.now();
@@ -274,7 +241,37 @@ class HabitFitStore extends ChangeNotifier {
 
   double get totalWeightDrop {
     if (weightHistory.length < 2) return 0;
-    return weightHistory.last.weightKg - weightHistory.first.weightKg;
+    return weightHistory.first.weightKg - weightHistory.last.weightKg;
+  }
+
+  int get consistencyDays {
+    if (weightHistory.isEmpty) return 0;
+    final dates =
+        weightHistory
+            .map(
+              (entry) => DateTime(
+                entry.recordedAt.year,
+                entry.recordedAt.month,
+                entry.recordedAt.day,
+              ),
+            )
+            .toSet()
+            .toList()
+          ..sort((a, b) => b.compareTo(a));
+    var days = 1;
+    for (var index = 1; index < dates.length; index++) {
+      if (dates[index - 1].difference(dates[index]).inDays != 1) break;
+      days++;
+    }
+    return days;
+  }
+
+  String get progressAiEvaluation {
+    final progressMessages = deliberationMessages.where(
+      (message) => message.agent == AgentDomain.progress,
+    );
+    if (progressMessages.isNotEmpty) return progressMessages.last.message;
+    return progressEvalNote;
   }
 
   List<RecommendedMeal> get safeRecommendedMeals {
@@ -678,17 +675,16 @@ class HabitFitStore extends ChangeNotifier {
     }
     // Safe fallback response if backend/API keys are not filled yet.
     return {
-      'food_name': 'Nasi tim ayam + sayur kukus (Estimasi Lokal)',
-      'estimated_portion': '1 mangkuk sedang',
-      'calories_kcal': 380,
-      'protein_g': 24,
-      'carbs_g': 46,
-      'fat_g': 9,
+      'food_name': 'Makanan terdeteksi (estimasi lokal)',
+      'estimated_portion': 'Porsi standar',
+      'calories_kcal': 0,
+      'protein_g': 0,
+      'carbs_g': 0,
+      'fat_g': 0,
       'is_safe': true,
-      'medical_safety_status': 'safe',
-      'medical_warning': 'Aman untuk riwayat maag dan bebas kacang/seafood. (Isi GEMINI_API_KEY di .env untuk analisis foto AI langsung).',
-      'nutrition_note':
-          'Sumber protein lembut dengan indeks iritasi lambung rendah.',
+      'medical_safety_status': 'caution',
+      'medical_warning': 'AI Nutrisi belum tersedia. Periksa kembali estimasi sebelum mencatat.',
+      'nutrition_note': 'Hasil sementara karena layanan AI belum tersedia.',
       'provider_used': 'local-preview',
     };
   }
@@ -711,9 +707,14 @@ class HabitFitStore extends ChangeNotifier {
       'Nov',
       'Des',
     ];
-    final label = '${now.day} ${months[now.month - 1]}';
+    final label = '${now.day} ${months[now.month - 1]} ${now.year}';
     weightHistory.add(
-      WeightEntry(dateLabel: label, weightKg: newWeight, deltaKg: delta),
+      WeightEntry(
+        dateLabel: label,
+        weightKg: newWeight,
+        deltaKg: delta,
+        recordedAt: now,
+      ),
     );
     profile.weightKg = newWeight;
     notifyListeners();
@@ -721,15 +722,7 @@ class HabitFitStore extends ChangeNotifier {
 
   void resetAllData() {
     profile = UserProfile();
-    loggedMeals = [
-      MealLog(
-        id: 'm1',
-        name: 'Bubur ayam',
-        caloriesKcal: 340,
-        proteinG: 16,
-        loggedAt: DateTime.now(),
-      ),
-    ];
+    loggedMeals = [];
     deliberationMessages = [];
     notifyListeners();
   }
