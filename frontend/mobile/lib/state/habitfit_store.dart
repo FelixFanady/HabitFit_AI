@@ -173,25 +173,23 @@ class HabitFitStore extends ChangeNotifier {
 
   List<MealLog> loggedMeals = [];
 
-  List<WeightEntry> weightHistory = _createInitialWeightHistory();
+  // Riwayat dimulai ketika berat pengguna selesai diisi pada onboarding.
+  // Tidak ada data chart contoh; setiap titik berasal dari input pengguna.
+  List<WeightEntry> weightHistory = [];
 
-  static List<WeightEntry> _createInitialWeightHistory() {
-    final today = DateTime.now();
-    const weights = [72.0, 71.6, 71.3, 70.9, 70.6];
-    return List.generate(weights.length, (index) {
-      final recordedAt = DateTime(
-        today.year,
-        today.month,
-        today.day,
-      ).subtract(Duration(days: (weights.length - index - 1) * 7));
-      final previous = index == 0 ? weights[index] : weights[index - 1];
-      return WeightEntry(
-        dateLabel: _formatWeightDate(recordedAt),
-        weightKg: weights[index],
-        deltaKg: double.parse((weights[index] - previous).toStringAsFixed(1)),
-        recordedAt: recordedAt,
-      );
-    });
+  void initializeWeightHistoryFromProfile() {
+    if (weightHistory.isNotEmpty) return;
+    final now = DateTime.now();
+    weightHistory.add(
+      WeightEntry(
+        dateLabel: _formatWeightDate(now),
+        weightKg: profile.weightKg,
+        deltaKg: 0,
+        recordedAt: now,
+      ),
+    );
+    notifyListeners();
+    _persistWeightEntry(weightHistory.last);
   }
 
   static String _formatWeightDate(DateTime date) {
@@ -690,6 +688,9 @@ class HabitFitStore extends ChangeNotifier {
   }
 
   void addWeightEntry(double newWeight) {
+    if (weightHistory.isEmpty) {
+      initializeWeightHistoryFromProfile();
+    }
     final prev = latestWeight;
     final delta = double.parse((newWeight - prev).toStringAsFixed(1));
     final now = DateTime.now();
@@ -718,11 +719,29 @@ class HabitFitStore extends ChangeNotifier {
     );
     profile.weightKg = newWeight;
     notifyListeners();
+    _persistWeightEntry(weightHistory.last);
+  }
+
+  Future<void> _persistWeightEntry(WeightEntry entry) async {
+    if (!AppConfig.isSupabaseConfigured) return;
+    try {
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null) return;
+      await Supabase.instance.client.from('weight_logs').insert({
+        'user_id': userId,
+        'recorded_date': entry.recordedAt.toIso8601String().split('T').first,
+        'weight_kg': entry.weightKg,
+        'delta_kg': entry.deltaKg,
+      });
+    } catch (_) {
+      // Chart tetap dapat digunakan secara lokal jika sinkronisasi gagal.
+    }
   }
 
   void resetAllData() {
     profile = UserProfile();
     loggedMeals = [];
+    weightHistory = [];
     deliberationMessages = [];
     notifyListeners();
   }

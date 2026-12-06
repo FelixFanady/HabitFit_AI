@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../state/habitfit_store.dart';
 import '../theme/habitfit_theme.dart';
 import '../widgets/habitfit_components.dart';
@@ -27,7 +28,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
   late final TextEditingController _customAllergyCtrl;
   late final TextEditingController _customConditionCtrl;
 
-
   static const _allergyOptions = [
     'Tidak ada',
     'Kacang',
@@ -51,8 +51,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     _ageCtrl = TextEditingController(text: p.age.toString());
     _heightCtrl = TextEditingController(text: p.heightCm.round().toString());
     _weightCtrl = TextEditingController(text: p.weightKg.round().toString());
-    _targetWeightCtrl =
-        TextEditingController(text: p.targetWeightKg.round().toString());
+    _targetWeightCtrl = TextEditingController(
+      text: p.targetWeightKg.round().toString(),
+    );
     _customAllergyCtrl = TextEditingController();
     _customConditionCtrl = TextEditingController();
   }
@@ -82,6 +83,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     if (_step < 4) {
       setState(() => _step++);
     } else {
+      widget.store.initializeWeightHistoryFromProfile();
       widget.onComplete();
     }
   }
@@ -319,10 +321,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
         _MultiChipSection(
           title: 'Alergi makanan',
           icon: Icons.restaurant_outlined,
-          options: {
-            ..._allergyOptions,
-            ...p.foodAllergies,
-          }.toList(),
+          options: {..._allergyOptions, ...p.foodAllergies}.toList(),
           selectedValues: p.foodAllergies,
           onToggle: (val) => setState(() {
             if (val == 'Tidak ada') {
@@ -371,10 +370,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
         _MultiChipSection(
           title: 'Riwayat kondisi',
           icon: Icons.medical_information_outlined,
-          options: {
-            ..._conditionOptions,
-            ...p.medicalHistory,
-          }.toList(),
+          options: {..._conditionOptions, ...p.medicalHistory}.toList(),
           selectedValues: p.medicalHistory,
           onToggle: (val) => setState(() {
             if (val == 'Tidak ada') {
@@ -480,7 +476,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
           step: 3,
           rightLabel: '75% Selesai',
           title: 'Pola makan dan rutinitas',
-          subtitle: 'Menyelaraskan jadwal makan dan olahraga dengan kesibukanmu.',
+          subtitle:
+              'Menyelaraskan jadwal makan dan olahraga dengan kesibukanmu.',
         ),
         const SizedBox(height: 18),
         const Text(
@@ -902,8 +899,10 @@ class _MetricInput extends StatelessWidget {
           keyboardType: TextInputType.number,
           onChanged: onChanged,
           decoration: InputDecoration(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 12,
+            ),
             suffixText: unit,
           ),
         ),
@@ -970,8 +969,10 @@ class _MultiChipSection extends StatelessWidget {
               borderRadius: BorderRadius.circular(9999),
               onTap: () => onToggle(opt),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: selected ? HabitFitColors.primaryOrange : Colors.white,
                   borderRadius: BorderRadius.circular(9999),

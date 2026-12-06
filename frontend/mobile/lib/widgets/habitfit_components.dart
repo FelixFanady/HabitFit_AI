@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../models/habitfit_models.dart';
 import '../theme/habitfit_theme.dart';
 
@@ -83,11 +85,7 @@ class AgentBadgePill extends StatelessWidget {
   final AgentDomain agent;
   final String? customLabel;
 
-  const AgentBadgePill({
-    super.key,
-    required this.agent,
-    this.customLabel,
-  });
+  const AgentBadgePill({super.key, required this.agent, this.customLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +278,7 @@ class _RingPainter extends CustomPainter {
       oldDelegate.progress != progress;
 }
 
-class WeightTrendChart extends StatelessWidget {
+class WeightTrendChart extends StatefulWidget {
   final List<WeightEntry> entries;
   final double targetWeight;
 
@@ -291,37 +289,177 @@ class WeightTrendChart extends StatelessWidget {
   });
 
   @override
+  State<WeightTrendChart> createState() => _WeightTrendChartState();
+}
+
+class _WeightTrendChartState extends State<WeightTrendChart> {
+  int? _selectedIndex;
+
+  static const double _leftPad = 38.0;
+  static const double _rightPad = 14.0;
+
+  void _selectAt(Offset position, double width) {
+    if (widget.entries.isEmpty) return;
+    if (widget.entries.length == 1) {
+      if (_selectedIndex != 0) setState(() => _selectedIndex = 0);
+      return;
+    }
+    final chartW = width - _leftPad - _rightPad;
+    if (chartW <= 0) return;
+    final ratio = ((position.dx - _leftPad) / chartW).clamp(0.0, 1.0);
+    final raw = (ratio * (widget.entries.length - 1)).round();
+    final clamped = raw.clamp(0, widget.entries.length - 1);
+    if (_selectedIndex != clamped) {
+      setState(() => _selectedIndex = clamped);
+    }
+  }
+
+  List<int> _labelIndexes(int length) {
+    if (length <= 4) return List.generate(length, (index) => index);
+    return [0, (length - 1) ~/ 3, (2 * (length - 1)) ~/ 3, length - 1];
+  }
+
+  String _shortDate(WeightEntry entry) {
+    final parts = entry.dateLabel.split(' ');
+    return parts.length >= 2 ? '${parts[0]} ${parts[1]}' : entry.dateLabel;
+  }
+
+  @override
+  void didUpdateWidget(covariant WeightTrendChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selectedIndex != null && _selectedIndex! >= widget.entries.length) {
+      _selectedIndex = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (widget.entries.isEmpty) {
+      return Container(
+        height: 120,
+        alignment: Alignment.center,
+        child: const Text(
+          'Belum ada catatan berat badan.',
+          style: TextStyle(
+            fontSize: 12,
+            color: HabitFitColors.textSecondary,
+          ),
+        ),
+      );
+    }
+
+    final labelIndexes = _labelIndexes(widget.entries.length);
+
     return Column(
       children: [
-        SizedBox(
-          height: 150,
-          width: double.infinity,
-          child: CustomPaint(
-            painter: _WeightChartPainter(
-              entries: entries,
-              targetWeight: targetWeight,
+        LayoutBuilder(
+          builder: (context, constraints) => MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onHover: (event) =>
+                _selectAt(event.localPosition, constraints.maxWidth),
+            onExit: (_) => setState(() => _selectedIndex = null),
+            child: GestureDetector(
+              onTapDown: (details) =>
+                  _selectAt(details.localPosition, constraints.maxWidth),
+              onPanUpdate: (details) =>
+                  _selectAt(details.localPosition, constraints.maxWidth),
+              child: SizedBox(
+                height: 150,
+                width: double.infinity,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _WeightChartPainter(
+                          entries: widget.entries,
+                          targetWeight: widget.targetWeight,
+                          selectedIndex: _selectedIndex,
+                        ),
+                      ),
+                    ),
+                    if (_selectedIndex != null &&
+                        _selectedIndex! < widget.entries.length)
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: _WeightTooltip(
+                          entry: widget.entries[_selectedIndex!],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: entries
-              .take(5)
-              .map(
-                (e) => Text(
-                  e.dateLabel,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: HabitFitColors.textSecondary,
-                    fontWeight: FontWeight.w500,
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(left: _leftPad, right: _rightPad),
+          child: Row(
+            mainAxisAlignment: widget.entries.length == 1
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.spaceBetween,
+            children: labelIndexes
+                .map(
+                  (index) => Text(
+                    _shortDate(widget.entries[index]),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: HabitFitColors.textSecondary,
+                    ),
                   ),
-                ),
-              )
-              .toList(),
+                )
+                .toList(),
+          ),
         ),
       ],
+    );
+  }
+}
+
+class _WeightTooltip extends StatelessWidget {
+  final WeightEntry entry;
+  const _WeightTooltip({required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: HabitFitColors.textPrimary,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            entry.dateLabel,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${entry.weightKg.toStringAsFixed(1).replaceAll('.', ',')} kg',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -329,18 +467,26 @@ class WeightTrendChart extends StatelessWidget {
 class _WeightChartPainter extends CustomPainter {
   final List<WeightEntry> entries;
   final double targetWeight;
+  final int? selectedIndex;
 
-  _WeightChartPainter({required this.entries, required this.targetWeight});
+  _WeightChartPainter({
+    required this.entries,
+    required this.targetWeight,
+    this.selectedIndex,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (entries.isEmpty) return;
+    if (entries.isEmpty || size.width <= 0 || size.height <= 0) return;
 
-    const leftPad = 34.0;
-    const topPad = 14.0;
-    const bottomPad = 14.0;
-    final chartW = size.width - leftPad - 10;
+    const leftPad = 38.0;
+    const rightPad = 14.0;
+    const topPad = 16.0;
+    const bottomPad = 16.0;
+
+    final chartW = size.width - leftPad - rightPad;
     final chartH = size.height - topPad - bottomPad;
+    if (chartW <= 0 || chartH <= 0) return;
 
     final weights = [...entries.map((e) => e.weightKg), targetWeight];
     final minW = (weights.reduce(math.min) - 1).floorToDouble();
@@ -355,18 +501,28 @@ class _WeightChartPainter extends CustomPainter {
     final gridPaint = Paint()
       ..color = HabitFitColors.softBlueTint
       ..strokeWidth = 1;
+
     for (int i = 0; i <= 3; i++) {
+      // i=0 is top, i=3 is bottom.
+      // Top label should be maxW, bottom label minW.
       final wVal = maxW - (span * i / 3);
       final y = topPad + (chartH * i / 3);
-      canvas.drawLine(Offset(leftPad, y), Offset(size.width, y), gridPaint);
+      canvas.drawLine(
+          Offset(leftPad, y), Offset(size.width - rightPad, y), gridPaint);
+
       final tp = TextPainter(
         text: TextSpan(
-          text: wVal.toStringAsFixed(0),
-          style: const TextStyle(fontSize: 10, color: HabitFitColors.textSecondary),
+          text: wVal.toStringAsFixed(1).replaceAll('.', ','),
+          style: const TextStyle(
+            fontSize: 9.5,
+            color: HabitFitColors.textSecondary,
+          ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(2, y - 6));
+      
+      // Align text to the right, just to the left of the leftPad
+      tp.paint(canvas, Offset(leftPad - tp.width - 4, y - 6));
     }
 
     // Target dashed line
@@ -374,16 +530,36 @@ class _WeightChartPainter extends CustomPainter {
     final targetPaint = Paint()
       ..color = HabitFitColors.primaryOrange
       ..strokeWidth = 1.5;
-    for (double x = leftPad; x < size.width; x += 8) {
+
+    for (double x = leftPad; x < size.width - rightPad; x += 8) {
       canvas.drawLine(
         Offset(x, targetY),
-        Offset(math.min(x + 4, size.width), targetY),
+        Offset(math.min(x + 4, size.width - rightPad), targetY),
         targetPaint,
       );
     }
 
-    // Data line & nodes
-    final path = Path();
+    // Target label
+    final targetLabelPainter = TextPainter(
+      text: TextSpan(
+        text: 'Target ${targetWeight.round()} kg',
+        style: const TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w600,
+          color: HabitFitColors.primaryOrangeDark,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    targetLabelPainter.paint(
+      canvas,
+      Offset(
+        size.width - rightPad - targetLabelPainter.width,
+        (targetY - 14).clamp(0.0, size.height - 14),
+      ),
+    );
+
+    // Data points
     final points = <Offset>[];
     for (int i = 0; i < entries.length; i++) {
       final dx = entries.length == 1
@@ -391,33 +567,71 @@ class _WeightChartPainter extends CustomPainter {
           : leftPad + (chartW * i / (entries.length - 1));
       final dy = yFor(entries[i].weightKg);
       points.add(Offset(dx, dy));
-      if (i == 0) {
-        path.moveTo(dx, dy);
-      } else {
-        path.lineTo(dx, dy);
-      }
     }
 
-    final linePaint = Paint()
-      ..color = HabitFitColors.primaryBlue
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(path, linePaint);
+    // Path connecting data points
+    if (points.length >= 2) {
+      final path = Path();
+      for (int i = 0; i < points.length; i++) {
+        if (i == 0) {
+          path.moveTo(points[i].dx, points[i].dy);
+        } else {
+          path.lineTo(points[i].dx, points[i].dy);
+        }
+      }
 
+      final linePaint = Paint()
+        ..color = HabitFitColors.primaryBlue
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(path, linePaint);
+    }
+
+    // Draw normal data nodes
     final fillPaint = Paint()..color = Colors.white;
     final strokeNodePaint = Paint()
       ..color = HabitFitColors.primaryBlue
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2;
+
     for (final pt in points) {
       canvas.drawCircle(pt, 4.5, fillPaint);
       canvas.drawCircle(pt, 4.5, strokeNodePaint);
+    }
+
+    // Selected / hovered indicator
+    if (selectedIndex != null && selectedIndex! < points.length) {
+      final selPt = points[selectedIndex!];
+
+      // Vertical guideline
+      final guidePaint = Paint()
+        ..color = HabitFitColors.primaryBlue.withOpacity(0.3)
+        ..strokeWidth = 1.2;
+      canvas.drawLine(
+        Offset(selPt.dx, topPad),
+        Offset(selPt.dx, size.height - bottomPad),
+        guidePaint,
+      );
+
+      // Outer glow circle
+      final haloPaint = Paint()
+        ..color = HabitFitColors.primaryBlue.withOpacity(0.2)
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(selPt, 9.0, haloPaint);
+
+      // Inner highlighted circle
+      final selDotPaint = Paint()
+        ..color = HabitFitColors.primaryBlue
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(selPt, 5.0, selDotPaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _WeightChartPainter oldDelegate) =>
-      oldDelegate.entries != entries || oldDelegate.targetWeight != targetWeight;
+      oldDelegate.entries != entries ||
+      oldDelegate.targetWeight != targetWeight ||
+      oldDelegate.selectedIndex != selectedIndex;
 }
