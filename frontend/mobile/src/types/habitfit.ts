@@ -1,0 +1,176 @@
+export type AgentDomain =
+  | "coordinator"
+  | "nutrition"
+  | "medical"
+  | "fitness"
+  | "behavioral"
+  | "progress";
+
+export type AppStage =
+  | "register"
+  | "onboarding"
+  | "processing"
+  | "deliberation"
+  | "summary"
+  | "main";
+
+export type MainTab = "beranda" | "jadwal" | "nutrisi" | "progres" | "profil";
+
+export interface UserProfile {
+  displayName: string;
+  email: string;
+  sex: "male" | "female";
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  targetWeightKg: number;
+  foodAllergies: string[];
+  medicalHistory: string[];
+  dietPreference: "Bebas" | "Vegetarian";
+  activityLevel: "Rendah" | "Sedang" | "Tinggi";
+  wakeTime: string;
+  busiestTime: "Pagi" | "Siang" | "Sore" | "Malam";
+  goal: "Turunkan berat badan" | "Bentuk otot" | "Tetap bugar";
+}
+
+export interface AgendaItem {
+  id: string;
+  timeLabel: string;
+  title: string;
+  subtitle: string;
+  agent: AgentDomain;
+  isCompleted: boolean;
+}
+
+export interface WeeklyRoutine {
+  id: string;
+  title: string;
+  dayOfWeek: string;
+  timeLabel: string;
+  durationMinutes: number;
+  icon: "run" | "bike" | "strength";
+}
+
+export interface MealLog {
+  id: string;
+  name: string;
+  caloriesKcal: number;
+  proteinG: number;
+  safetyStatus: "safe" | "caution" | "veto";
+  note?: string;
+}
+
+export interface RecommendedMeal {
+  id: string;
+  name: string;
+  caloriesKcal: number;
+  proteinG: number;
+  isSpicy?: boolean;
+  allergens: string[];
+  contraindications: string[];
+}
+
+export interface WeightEntry {
+  dateLabel: string;
+  weightKg: number;
+  deltaKg: number;
+}
+
+export interface DeliberationMessage {
+  agent: AgentDomain;
+  tag: string;
+  message: string;
+  fullRationale?: string;
+  modelUsed?: string;
+  providerUsed?: string;
+  latencyMs?: number;
+}
+
+export interface FoodVisionResult {
+  food_name: string;
+  estimated_portion?: string;
+  calories_kcal: number;
+  protein_g: number;
+  carbs_g?: number;
+  fat_g?: number;
+  is_safe: boolean;
+  medical_safety_status: "safe" | "caution" | "veto";
+  medical_warning: string;
+  nutrition_note?: string;
+  provider_used?: string;
+}
+
+export const AGENT_META: Record<
+  AgentDomain,
+  {
+    label: string;
+    fullName: string;
+    color: string;
+    bgTint: string;
+    borderClass: string;
+    textClass: string;
+    bgClass: string;
+    badgeBgClass: string;
+  }
+> = {
+  coordinator: {
+    label: "Coordinator",
+    fullName: "Central Coordinator",
+    color: "#16202E",
+    bgTint: "#EAF0F8",
+    borderClass: "border-ink",
+    textClass: "text-ink",
+    bgClass: "bg-ink",
+    badgeBgClass: "bg-surface",
+  },
+  nutrition: {
+    label: "Nutrisi",
+    fullName: "Nutrition AI",
+    color: "#2E7D5B",
+    bgTint: "#EAF5EE",
+    borderClass: "border-brand-green",
+    textClass: "text-brand-green",
+    bgClass: "bg-brand-green",
+    badgeBgClass: "bg-brand-greenTint",
+  },
+  medical: {
+    label: "Medis",
+    fullName: "Medical AI",
+    color: "#C0392B",
+    bgTint: "#FBEBEB",
+    borderClass: "border-brand-red",
+    textClass: "text-brand-red",
+    bgClass: "bg-brand-red",
+    badgeBgClass: "bg-brand-redTint",
+  },
+  fitness: {
+    label: "Fitness",
+    fullName: "Fitness AI",
+    color: "#2457A6",
+    bgTint: "#EAF0F8",
+    borderClass: "border-brand-blue",
+    textClass: "text-brand-blue",
+    bgClass: "bg-brand-blue",
+    badgeBgClass: "bg-brand-blueTint",
+  },
+  behavioral: {
+    label: "Kebiasaan",
+    fullName: "Behavioral AI",
+    color: "#F2683C",
+    bgTint: "#FDEEE8",
+    borderClass: "border-brand-orange",
+    textClass: "text-brand-orange",
+    bgClass: "bg-brand-orange",
+    badgeBgClass: "bg-brand-orangeTint",
+  },
+  progress: {
+    label: "Progres",
+    fullName: "Progress AI",
+    color: "#6B7684",
+    bgTint: "#F4F5F7",
+    borderClass: "border-muted",
+    textClass: "text-muted",
+    bgClass: "bg-muted",
+    badgeBgClass: "bg-canvas",
+  },
+};

@@ -13,7 +13,7 @@ Food Vision AI, dan keamanan medis (SDG 3: Good Health and Well-Being).
   - `subagents/`: `medical_ai.py`, `nutrition_ai.py`, `fitness_ai.py`, `behavioral_ai.py`, `progress_ai.py`.
 - `backend/`: REST API **FastAPI** (`backend/main.py`) untuk deliberasi 5 agen, Food Vision AI, integrasi Supabase, dan telemetri Admin.
 - `supabase/`: Skema PostgreSQL, Row Level Security (RLS), Storage bucket `food-photos`, dan data seed (`supabase/migrations/001_initial_schema.sql`, `supabase/seed.sql`).
-- `frontend/mobile/`: Aplikasi **Flutter** (12 layar sesuai desain di `stitch_sehatai_health_app_ui` + Food Vision AI + Supabase Auth/DB/Storage).
+- `frontend/mobile/`: Aplikasi **React + Vite Progressive Web App** (12 layar sesuai desain di `stitch_sehatai_health_app_ui` + Food Vision AI + Supabase Auth/DB/Storage). Tidak lagi membutuhkan Flutter atau Dart.
 - `frontend/admin/`: **Next.js** Admin Console untuk memantau deliberasi agen, Medical AI veto, dan rasio failover Gemini vs OpenRouter.
 
 ## 1. Mengisi API Key (`.env`)
@@ -55,15 +55,23 @@ Demo CLI lokal tetap didukung:
 python -m ai.run_demo --input .\ai\demo_input.json
 ```
 
-## 4. Menjalankan Flutter Mobile App
+## 4. Menjalankan React Progressive Web App
 
 ```powershell
 cd D:\HabitFit_AI\frontend\mobile
-flutter pub get
-flutter run --dart-define=BACKEND_URL=http://localhost:8000 --dart-define=SUPABASE_URL=https://your-project-ref.supabase.co --dart-define=SUPABASE_ANON_KEY=your-anon-key
+copy .env.example .env.local
+npm.cmd install
+npm.cmd run dev
 ```
 
-> Untuk Android Emulator gunakan `BACKEND_URL=http://10.0.2.2:8000`.
+Buka `http://localhost:5173`. PWA dapat dipasang dari browser yang mendukung install prompt dan tetap menyediakan mode simulasi lokal jika backend/API key belum tersedia. Konfigurasi opsional tersedia melalui `VITE_BACKEND_URL`, `VITE_SUPABASE_URL`, dan `VITE_SUPABASE_ANON_KEY`.
+
+Untuk production:
+
+```powershell
+npm.cmd run build
+npm.cmd run preview
+```
 
 ## 5. Menjalankan Next.js Admin Dashboard
 
