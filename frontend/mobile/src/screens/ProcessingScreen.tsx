@@ -6,45 +6,12 @@ import {
   Shield,
   TrendingUp,
 } from "./deliberationIcons";
+import { ShibaMascot } from "../components/ShibaMascot";
 
 interface ProcessingScreenProps {
   isDeliberating: boolean;
   onStartDeliberation: () => void;
   onComplete: () => void;
-}
-
-/**
- * 5-spoke hub icon matching the HabitFit Central Coordinator in the reference design.
- */
-function CoordinatorHubIcon() {
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      className="h-14 w-14 text-[#F2683C]"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {/* 5 spokes radiating from center (50, 50) */}
-      <line x1="50" y1="50" x2="50" y2="24" />
-      <line x1="50" y1="50" x2="74" y2="42" />
-      <line x1="50" y1="50" x2="65" y2="74" />
-      <line x1="50" y1="50" x2="35" y2="74" />
-      <line x1="50" y1="50" x2="26" y2="42" />
-
-      {/* Central node */}
-      <circle cx="50" cy="50" r="10" stroke="currentColor" strokeWidth="3.5" fill="white" />
-
-      {/* 5 Satellite nodes */}
-      <circle cx="50" cy="24" r="5.5" stroke="currentColor" strokeWidth="3" fill="white" />
-      <circle cx="74" cy="42" r="5.5" stroke="currentColor" strokeWidth="3" fill="white" />
-      <circle cx="65" cy="74" r="5.5" stroke="currentColor" strokeWidth="3" fill="white" />
-      <circle cx="35" cy="74" r="5.5" stroke="currentColor" strokeWidth="3" fill="white" />
-      <circle cx="26" cy="42" r="5.5" stroke="currentColor" strokeWidth="3" fill="white" />
-    </svg>
-  );
 }
 
 export function ProcessingScreen({
@@ -175,7 +142,7 @@ export function ProcessingScreen({
           <div
             className="agent-heartbeat-node z-10 flex h-[112px] w-[112px] items-center justify-center rounded-full border-2 border-[#F2683C] bg-white shadow-sm"
           >
-            <CoordinatorHubIcon />
+            <ShibaMascot pose="conducting_orbs" size={94} priority />
           </div>
         </div>
 

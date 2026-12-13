@@ -9,6 +9,7 @@ import {
   buildAgendaFromPlan,
   buildLocalPlan,
   buildProgressNote,
+  computeGoalPercent,
   computeStreak,
   dateLabel,
   estimateTargetCalories,
@@ -17,6 +18,7 @@ import {
   newId,
   oneSentence,
   parseAiPlan,
+  shouldCelebrateGoal,
   todayISO,
 } from "../lib/health";
 import {
@@ -68,6 +70,8 @@ export interface AuthResult {
   message?: string;
   /** Akun ini sudah pernah menyelesaikan onboarding di perangkat ini. */
   onboarded?: boolean;
+  /** Tampilkan tutorial perkenalan sebelum mengisi data (pengguna baru). */
+  showIntro?: boolean;
 }
 
 function domainFromName(name: string): AgentDomain {
@@ -127,6 +131,13 @@ export function useHabitFitStore() {
   const [profile, setProfile] = useState<UserProfile>(persisted?.profile ?? DEFAULT_PROFILE);
   const [consent, setConsentState] = useState<boolean>(persisted?.consent ?? false);
   const [onboarded, setOnboarded] = useState<boolean>(persisted?.onboarded ?? false);
+  const [homeTourSeen, setHomeTourSeen] = useState<boolean>(persisted?.homeTourSeen ?? false);
+  const [celebratedTarget, setCelebratedTarget] = useState<number | null>(
+    persisted?.celebratedTarget ?? null
+  );
+  const [introSeen, setIntroSeen] = useState<boolean>(
+    persisted?.introSeen ?? Boolean(persisted?.onboarded)
+  );
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [ownerEmail, setOwnerEmail] = useState<string>(persisted?.ownerEmail ?? "");
 
@@ -175,6 +186,9 @@ export function useHabitFitStore() {
       profile,
       consent,
       onboarded,
+      introSeen,
+      celebratedTarget,
+      homeTourSeen,
       ownerEmail,
       targetCalories,
       targetProteinG,
@@ -193,6 +207,9 @@ export function useHabitFitStore() {
     profile,
     consent,
     onboarded,
+    introSeen,
+    celebratedTarget,
+    homeTourSeen,
     ownerEmail,
     targetCalories,
     targetProteinG,
@@ -216,6 +233,22 @@ export function useHabitFitStore() {
     [loggedMeals]
   );
   const remainingCalories = Math.max(0, targetCalories - consumedCalories);
+  // Kemajuan menuju berat target (0-100), dihitung dari catatan berat pertama.
+  const goalPercent = computeGoalPercent(
+    weightHistory.length > 0 ? weightHistory[0].weightKg : profile.weightKg,
+    weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weightKg : profile.weightKg,
+    profile.targetWeightKg
+  );
+  const showGoalCelebration = shouldCelebrateGoal(
+    goalPercent,
+    weightHistory.length,
+    profile.targetWeightKg,
+    celebratedTarget
+  );
+  const dismissGoalCelebration = useCallback(
+    () => setCelebratedTarget(profile.targetWeightKg),
+    [profile.targetWeightKg]
+  );
   const latestWeight =
     weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weightKg : profile.weightKg;
   const totalWeightDrop =
@@ -262,6 +295,9 @@ export function useHabitFitStore() {
     setProfile(DEFAULT_PROFILE);
     setConsentState(false);
     setOnboarded(false);
+    setIntroSeen(false);
+    setCelebratedTarget(null);
+    setHomeTourSeen(false);
     setTargetCalories(estimateTargetCalories(DEFAULT_PROFILE));
     setTargetProteinG(estimateTargetProtein(DEFAULT_PROFILE));
     setMedicalVetoTriggered(false);
@@ -312,13 +348,13 @@ export function useHabitFitStore() {
           displayName: mode === "signup" ? params.name.trim() || "Pengguna" : email.split("@")[0],
           email,
         }));
-        return { ok: true, onboarded: false };
+        return { ok: true, onboarded: false, showIntro: true };
       }
       setProfile((prev) => ({ ...prev, email }));
-      return { ok: true, onboarded };
+      return { ok: true, onboarded, showIntro: !onboarded && !introSeen };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ownerEmail, onboarded]
+    [ownerEmail, onboarded, introSeen]
   );
 
   const signOut = useCallback(async () => {
@@ -340,6 +376,10 @@ export function useHabitFitStore() {
   const setConsent = useCallback((value: boolean) => {
     setConsentState(value);
   }, []);
+
+  const markIntroSeen = useCallback(() => setIntroSeen(true), []);
+  const finishHomeTour = useCallback(() => setHomeTourSeen(true), []);
+  const replayHomeTour = useCallback(() => setHomeTourSeen(false), []);
 
   const completeOnboarding = useCallback(() => {
     setOnboarded(true);
@@ -532,6 +572,14 @@ export function useHabitFitStore() {
     consent,
     setConsent,
     onboarded,
+    introSeen,
+    markIntroSeen,
+    goalPercent,
+    showGoalCelebration,
+    dismissGoalCelebration,
+    homeTourSeen,
+    finishHomeTour,
+    replayHomeTour,
     completeOnboarding,
     targetCalories,
     targetProteinG,

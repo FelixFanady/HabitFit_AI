@@ -197,6 +197,19 @@ describe("Nutrisi: scan foto", () => {
     );
   });
 
+  it("Shiba mengacungkan jempol hanya untuk makanan yang aman", async () => {
+    const base = { food_name: "Nasi tim", calories_kcal: 380, protein_g: 24, is_safe: true, medical_warning: "" };
+    onScanPhoto.mockResolvedValueOnce({ ...base, medical_safety_status: "safe" });
+    render();
+    await pickFile(new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    expect(container.querySelector('[role="dialog"] img[data-pose]')?.getAttribute("data-pose")).toBe("approved_thumbs_up");
+    click(byText("Foto ulang"));
+
+    onScanPhoto.mockResolvedValueOnce({ ...base, medical_safety_status: "veto", is_safe: false });
+    await pickFile(new File(["x"], "b.jpg", { type: "image/jpeg" }));
+    expect(container.querySelector('[role="dialog"] img[data-pose]')).toBeNull();
+  });
+
   it("menampilkan galat yang jelas bila analisis gagal", async () => {
     onScanPhoto.mockRejectedValue(new Error("Server tidak terjangkau"));
     render();

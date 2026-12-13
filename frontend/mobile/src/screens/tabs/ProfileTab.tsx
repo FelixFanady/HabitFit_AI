@@ -17,6 +17,7 @@ import {
   StatTile,
 } from "../../components/ui";
 import { computeBmi } from "../../lib/api";
+import { ShibaMascot } from "../../components/ShibaMascot";
 import type { AiPlan, UserProfile } from "../../types/habitfit";
 
 export function ProfileTab({
@@ -27,6 +28,7 @@ export function ProfileTab({
   consent,
   onConsentChange,
   onReplan,
+  onShowIntro,
   onSignOut,
   onResetAll,
   onBack,
@@ -38,6 +40,7 @@ export function ProfileTab({
   consent: boolean;
   onConsentChange: (value: boolean) => void;
   onReplan: () => void;
+  onShowIntro: () => void;
   onSignOut: () => void;
   onResetAll: () => void;
   onBack: () => void;
@@ -202,6 +205,14 @@ export function ProfileTab({
         >
           <Trash2 className="h-4 w-4" />
           Hapus semua data
+        </button>
+        <button
+          type="button"
+          onClick={onShowIntro}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-surface text-[14px] font-semibold text-ink shadow-card active:bg-canvas"
+        >
+          <ShibaMascot pose="friendly_greeting" size={28} />
+          Lihat tutorial lagi
         </button>
         <button
           type="button"

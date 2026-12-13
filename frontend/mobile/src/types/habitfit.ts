@@ -8,6 +8,7 @@ export type AgentDomain =
 
 export type AppStage =
   | "register"
+  | "intro"
   | "onboarding"
   | "processing"
   | "deliberation"

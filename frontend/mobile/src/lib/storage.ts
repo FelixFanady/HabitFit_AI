@@ -17,6 +17,12 @@ export interface PersistedState {
   onboarded: boolean;
   /** Email pemilik data di perangkat ini. Akun lain yang masuk akan memulai dari data kosong. */
   ownerEmail?: string;
+  /** Tutorial perkenalan Shiba sudah dilihat. Pengguna lama dianggap sudah melihatnya. */
+  introSeen?: boolean;
+  /** Berat target terakhir yang sudah dirayakan, agar perayaan tidak berulang. */
+  celebratedTarget?: number | null;
+  /** Tur Beranda bersama Shiba sudah dilihat. */
+  homeTourSeen?: boolean;
   targetCalories: number;
   targetProteinG: number;
   medicalVetoTriggered: boolean;

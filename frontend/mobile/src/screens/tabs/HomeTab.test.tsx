@@ -58,13 +58,17 @@ const agenda = (n: number): AgendaItem => ({
 let container: HTMLDivElement;
 let root: Root;
 
-const render = (agendas: AgendaItem[], extra: Partial<{ activityDates: string[] }> = {}) =>
+const render = (
+  agendas: AgendaItem[],
+  extra: Partial<{ activityDates: string[]; goalPercent: number }> = {}
+) =>
   act(() =>
     root.render(
       <HomeTab
         profile={profile}
         coordinatorBanner={longBanner}
         aiPlan={plan}
+        goalPercent={extra.goalPercent ?? 0}
         weeklyRoutines={[]}
         activityDates={extra.activityDates ?? []}
         targetCalories={2000}
@@ -131,7 +135,7 @@ describe("Beranda: kartu Coordinator AI ringkas", () => {
     act(() =>
       root.render(
         <HomeTab
-          profile={profile} coordinatorBanner={longBanner} aiPlan={plan}
+          profile={profile} coordinatorBanner={longBanner} aiPlan={plan} goalPercent={0}
           weeklyRoutines={[routine]} activityDates={past ? [todayISO(past)] : []}
           targetCalories={2000} consumedCalories={0} remainingCalories={2000} targetProteinG={90}
           consumedProtein={0} agendas={[agenda(1)]} latestWeight={72} streakDays={0}
@@ -153,6 +157,32 @@ describe("Beranda: kartu Coordinator AI ringkas", () => {
       expect(container.textContent).not.toContain("Jogging ringan AI");
     }
     expect(container.textContent).toContain("Pekan ini aktif");
+  });
+
+  it("Shiba menemani kartu Target Kamu dan posenya mengikuti kemajuan", () => {
+    const poseOf = () => container.querySelector("img[data-pose]")?.getAttribute("data-pose");
+    render([], { goalPercent: 0 });
+    expect(poseOf()).toBe("motivated_ready");
+    render([], { goalPercent: 30 });
+    expect(poseOf()).toBe("power_up_boost");
+    render([], { goalPercent: 60 });
+    expect(poseOf()).toBe("showing_progress");
+    render([], { goalPercent: 100 });
+    expect(poseOf()).toBe("goal_100_achieved");
+    // Gambar dekoratif: tidak dibacakan pembaca layar.
+    expect(container.querySelector("img[data-pose]")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("kelima bagian yang dijelaskan tur ada di Beranda", () => {
+    render([agenda(1)]);
+    for (const target of ["week", "summary", "target", "coordinator", "agenda"]) {
+      expect(container.querySelector(`[data-tour="${target}"]`), `data-tour=${target}`).not.toBeNull();
+    }
+  });
+
+  it("tur Beranda hanya tampil saat diminta", () => {
+    render([]);
+    expect(container.querySelector('[aria-label="Tur Beranda"]')).toBeNull();
   });
 
   it("agenda 3 atau kurang tidak menampilkan petunjuk geser", () => {

@@ -8,6 +8,28 @@ import type {
   WeightEntry,
 } from "../types/habitfit";
 
+/** Persentase kemajuan dari berat awal menuju target (0 sampai 100). */
+export function computeGoalPercent(startKg: number, currentKg: number, targetKg: number): number {
+  const total = Math.abs(startKg - targetKg);
+  if (total === 0) return 0;
+  const towardTarget = targetKg < startKg ? startKg - currentKg : currentKg - startKg;
+  const achieved = Math.min(total, Math.max(0, towardTarget));
+  return Math.round((achieved / total) * 100);
+}
+
+/**
+ * Perayaan target hanya muncul sekali per berat target: kemajuan 100%, ada minimal dua catatan
+ * berat (jadi bukan sekadar data awal), dan target itu belum pernah dirayakan.
+ */
+export function shouldCelebrateGoal(
+  goalPercent: number,
+  weightEntryCount: number,
+  targetKg: number,
+  celebratedTarget: number | null | undefined
+): boolean {
+  return goalPercent >= 100 && weightEntryCount >= 2 && celebratedTarget !== targetKg;
+}
+
 /** Tanggal lokal perangkat dalam format YYYY-MM-DD. */
 export function todayISO(date: Date = new Date()): string {
   const y = date.getFullYear();

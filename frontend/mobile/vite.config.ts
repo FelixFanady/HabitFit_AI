@@ -54,7 +54,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           // Precache seluruh shell hasil build. Panggilan API tidak pernah di-cache.
-          globPatterns: ["**/*.{js,css,html,svg,png,webmanifest}"],
+          globPatterns: ["**/*.{js,css,html,svg,png,webp,webmanifest}"],
           navigateFallback: "/index.html",
           navigateFallbackDenylist: [/^\/api\//],
           cleanupOutdatedCaches: true,

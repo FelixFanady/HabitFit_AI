@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useHabitFitStore } from "./hooks/useHabitFitStore";
 import { DeliberationScreen } from "./screens/DeliberationScreen";
+import { IntroScreen } from "./screens/IntroScreen";
 import { MainShell } from "./screens/MainShell";
 import { OnboardingScreen } from "./screens/OnboardingScreen";
 import { PlanSummaryScreen } from "./screens/PlanSummaryScreen";
@@ -17,7 +18,13 @@ export default function App() {
   const store = useHabitFitStore();
   // Sesi tersimpan: refresh langsung ke aplikasi. Tanpa sesi: layar daftar/masuk.
   const [stage, setStage] = useState<AppStage>(() =>
-    store.session ? (store.onboarded ? "main" : "onboarding") : "register"
+    !store.session
+      ? "register"
+      : store.onboarded
+        ? "main"
+        : store.introSeen
+          ? "onboarding"
+          : "intro"
   );
 
   // Sesi berakhir atau pengguna keluar: kembali ke layar daftar/masuk.
@@ -52,8 +59,25 @@ export default function App() {
         onFillSample={store.fillSampleData}
         onSubmit={async (data, mode) => {
           const result = await store.authenticate(data, mode);
-          if (result.ok) setStage(result.onboarded ? "main" : "onboarding");
+          if (result.ok) {
+            setStage(result.onboarded ? "main" : result.showIntro ? "intro" : "onboarding");
+          }
           return result;
+        }}
+      />
+    );
+  }
+
+  if (stage === "intro") {
+    return (
+      <IntroScreen
+        finishLabel={store.onboarded ? "Selesai" : "Mulai"}
+        onFinish={() => {
+          store.markIntroSeen();
+          // Pengguna lama yang membuka ulang tutorial kembali ke aplikasi dan melihat tur Beranda lagi,
+          // pengguna baru lanjut mengisi data.
+          if (store.onboarded) store.replayHomeTour();
+          setStage(store.onboarded ? "main" : "onboarding");
         }}
       />
     );
@@ -115,6 +139,7 @@ export default function App() {
       onInstallPwa={handleInstallPwa}
       onDismissInstall={() => setInstallDismissed(true)}
       onReplan={() => setStage("onboarding")}
+      onShowIntro={() => setStage("intro")}
       onSignOut={async () => {
         await store.signOut();
         setStage("register");

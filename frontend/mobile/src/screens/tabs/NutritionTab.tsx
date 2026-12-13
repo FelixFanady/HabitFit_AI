@@ -13,6 +13,7 @@ import {
   Utensils,
   X,
 } from "lucide-react";
+import { ShibaMascot } from "../../components/ShibaMascot";
 import { CalorieRingSvg, FlatCard, IconDot, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import type {
   AiPlan,
@@ -481,12 +482,15 @@ function ScanResult({
         </div>
       </div>
 
-      <div className={`mt-3 flex items-start gap-2.5 rounded-2xl p-3 text-[13px] ${safety.box}`}>
-        <safety.Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <div>
+      <div className={`mt-3 flex items-center gap-2.5 rounded-2xl p-3 text-[13px] ${safety.box}`}>
+        <safety.Icon className="h-4 w-4 shrink-0 self-start mt-0.5" aria-hidden />
+        <div className="min-w-0 flex-1">
           <p className="font-semibold">{safety.label}</p>
           {result.medical_warning && <p className="mt-0.5 leading-snug">{result.medical_warning}</p>}
         </div>
+        {result.medical_safety_status === "safe" && (
+          <ShibaMascot pose="approved_thumbs_up" size={76} className="-my-2 shrink-0" />
+        )}
       </div>
 
       {ingredients.length > 0 && (

@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { Bell, Check, Flame, PersonStanding, Sparkles } from "lucide-react";
+import { Bell, Check, Flame, Sparkles } from "lucide-react";
+import { HomeTour } from "../../components/HomeTour";
+import { ShibaMascot } from "../../components/ShibaMascot";
+import { poseForGoal } from "../../lib/shiba";
 import { AgentPill, MedicalDisclaimer, SectionTitle, sameDay } from "../../components/ui";
 import { ScrollList } from "../../components/ScrollList";
 import { WeekActivityStrip, countActiveDays } from "../../components/WeekActivityStrip";
@@ -20,6 +23,7 @@ export function HomeTab({
   profile,
   coordinatorBanner,
   aiPlan,
+  goalPercent,
   weeklyRoutines,
   activityDates,
   targetCalories,
@@ -33,10 +37,14 @@ export function HomeTab({
   onToggleAgenda,
   onSwitchTab,
   onNotify,
+  tourOpen = false,
+  onTourFinish = () => undefined,
 }: {
   profile: UserProfile;
   coordinatorBanner: string;
   aiPlan: AiPlan | null;
+  /** Kemajuan menuju berat target, 0 sampai 100. Menentukan pose Shiba. */
+  goalPercent: number;
   weeklyRoutines: WeeklyRoutine[];
   activityDates: string[];
   targetCalories: number;
@@ -50,6 +58,9 @@ export function HomeTab({
   onToggleAgenda: (id: string) => void;
   onSwitchTab: (tab: MainTab) => void;
   onNotify: () => void;
+  /** Tur Beranda bersama Shiba (pengguna baru). */
+  tourOpen?: boolean;
+  onTourFinish?: () => void;
 }) {
   const [selectedDay, setSelectedDay] = useState(new Date());
   const completedCount = agendas.filter((a) => a.isCompleted).length;
@@ -127,7 +138,7 @@ export function HomeTab({
         </div>
       </div>
 
-      <div>
+      <div data-tour="week">
         <WeekActivityStrip
           selected={selectedDay}
           onSelect={setSelectedDay}
@@ -140,7 +151,7 @@ export function HomeTab({
       </div>
 
       {/* Kartu sorotan */}
-      <div className="rounded-[24px] bg-surface p-4 shadow-card">
+      <div data-tour="summary" className="rounded-[24px] bg-surface p-4 shadow-card">
         <div className="flex items-center gap-3.5">
           <div className="flex h-[58px] w-[58px] shrink-0 items-center justify-center rounded-2xl bg-brand-orange text-white">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/25">
@@ -178,6 +189,7 @@ export function HomeTab({
         <button
           type="button"
           onClick={() => onSwitchTab("progres")}
+          data-tour="target"
           className="relative h-[180px] w-full overflow-hidden rounded-[24px] bg-gradient-to-br from-ink via-[#1d3358] to-brand-blue p-4 text-left text-white"
         >
           <svg
@@ -188,10 +200,11 @@ export function HomeTab({
             <path d="M0 110 L60 70 L95 92 L140 40 L200 80 L200 120 L0 120 Z" fill="#F2683C" />
             <path d="M0 120 L80 85 L130 105 L200 95 L200 120 Z" fill="#FFFFFF" fillOpacity="0.5" />
           </svg>
-          <PersonStanding
-            aria-hidden
-            className="absolute right-6 top-6 h-24 w-24 text-white/20"
-            strokeWidth={1.2}
+          <ShibaMascot
+            pose={poseForGoal(goalPercent)}
+            size={150}
+            priority
+            className="absolute -bottom-1 right-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
           />
           <span className="relative inline-flex rounded-lg bg-brand-orange px-2.5 py-1 text-[12px] font-medium">
             Kurang {remainingKg} kg lagi
@@ -201,7 +214,7 @@ export function HomeTab({
             <br />
             {Math.round(profile.targetWeightKg)} KG
           </p>
-          <p className="relative mt-2 line-clamp-1 max-w-[85%] text-[13px] text-white/80">
+          <p className="relative mt-2 line-clamp-2 max-w-[56%] text-[13px] text-white/80">
             Sekarang {latestWeight.toFixed(1).replace(".", ",")} kg · BMI{" "}
             {bmi.value.toFixed(1).replace(".", ",")} ({bmi.category})
           </p>
@@ -209,7 +222,7 @@ export function HomeTab({
       </section>
 
       {/* Arahan coordinator */}
-      <div className="flex items-start gap-3 rounded-[24px] bg-surface p-4 shadow-card">
+      <div data-tour="coordinator" className="flex items-start gap-3 rounded-[24px] bg-surface p-4 shadow-card">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-blueTint text-brand-blue">
           <Sparkles className="h-5 w-5" />
         </span>
@@ -239,7 +252,7 @@ export function HomeTab({
       </div>
 
       {/* Agenda */}
-      <section className="flex flex-col gap-3">
+      <section data-tour="agenda" className="flex flex-col gap-3">
         <SectionTitle
           title={agendaTitle}
           actionLabel="Lihat jadwal"
@@ -319,6 +332,8 @@ export function HomeTab({
       </section>
 
       <MedicalDisclaimer />
+
+      {tourOpen && <HomeTour onFinish={onTourFinish} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BarChart3, Calendar, Home, User, Utensils } from "lucide-react";
+import { GoalCelebration } from "../components/GoalCelebration";
 import { InstallPwaBanner, OfflineBanner } from "../components/ui";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { HomeTab } from "./tabs/HomeTab";
@@ -24,6 +25,7 @@ export function MainShell({
   onInstallPwa,
   onDismissInstall,
   onReplan,
+  onShowIntro,
   onSignOut,
   onResetAll,
 }: {
@@ -32,6 +34,7 @@ export function MainShell({
   onInstallPwa: () => void;
   onDismissInstall: () => void;
   onReplan: () => void;
+  onShowIntro: () => void;
   onSignOut: () => void;
   onResetAll: () => void;
 }) {
@@ -65,6 +68,9 @@ export function MainShell({
             profile={store.profile}
             coordinatorBanner={store.coordinatorBanner}
             aiPlan={store.aiPlan}
+            tourOpen={!store.homeTourSeen && !store.showGoalCelebration}
+            onTourFinish={store.finishHomeTour}
+            goalPercent={store.goalPercent}
             weeklyRoutines={store.weeklyRoutines}
             activityDates={store.activityDates}
             targetCalories={store.targetCalories}
@@ -137,6 +143,7 @@ export function MainShell({
             consent={store.consent}
             onConsentChange={store.setConsent}
             onReplan={onReplan}
+            onShowIntro={onShowIntro}
             onSignOut={onSignOut}
             onResetAll={() => {
               if (
@@ -151,6 +158,10 @@ export function MainShell({
           />
         )}
       </main>
+
+      {store.showGoalCelebration && (
+        <GoalCelebration targetKg={store.profile.targetWeightKg} onClose={store.dismissGoalCelebration} />
+      )}
 
       <nav className="pb-safe pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 rounded-t-[28px] bg-surface shadow-nav">
         <div className="grid h-[76px] grid-cols-5 px-2">
