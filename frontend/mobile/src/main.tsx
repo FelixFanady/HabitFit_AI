@@ -1,15 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import "./index.css";
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Service worker registration skipped if unsupported
-    });
-  });
-}
+// Service worker dibuat vite-plugin-pwa (precache shell hasil build, update otomatis).
+// Hanya aktif pada build produksi/preview, bukan saat `npm run dev`.
+registerSW({ immediate: true })
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -12,6 +12,7 @@ from typing import Any
 from .agent_base import SpecialistAgent
 from .llm_gateway import GatewayResponse, LLMGateway
 from .openrouter_client import ChatResponse, OpenRouterClient, OpenRouterError
+from .safety import apply_safety_guard, guard_food_result
 from .subagents.behavioral_ai import AGENT as BEHAVIORAL_AGENT
 from .subagents.fitness_ai import AGENT as FITNESS_AGENT
 from .subagents.medical_ai import AGENT as MEDICAL_AGENT
@@ -220,8 +221,11 @@ Return valid JSON only with these keys:
         )
         synthesis_ms = round((perf_counter() - synthesis_started_at) * 1000)
         try:
-            plan: dict[str, Any] = json.loads(_strip_json_fences(completion.content))
-        except json.JSONDecodeError:
+            parsed_plan = json.loads(_strip_json_fences(completion.content))
+            if not isinstance(parsed_plan, dict):
+                raise ValueError("Synthesis JSON is not an object.")
+            plan: dict[str, Any] = parsed_plan
+        except (json.JSONDecodeError, ValueError):
             plan = {
                 "summary": completion.content,
                 "format_warning": "Model did not return valid JSON.",
@@ -252,7 +256,7 @@ Return valid JSON only with these keys:
             for result in specialist_results
         ]
 
-        return {
+        final_plan = {
             "agent_reasoning": agent_reasoning,
             "deliberation_feed": deliberation_feed,
             "execution_metrics": {
@@ -279,6 +283,8 @@ Return valid JSON only with these keys:
             )
             or completion.fallback_triggered,
         }
+        # Batas keras deterministik: kalori, protein, dan alergen tidak boleh bergantung pada LLM saja.
+        return apply_safety_guard(final_plan, profile)
 
     def analyze_food_photo(
         self,
@@ -327,7 +333,15 @@ Return valid JSON only with keys:
             system_prompt=system_prompt,
             user_prompt=user_prompt,
         )
-        parsed = json.loads(_strip_json_fences(response.content))
+        try:
+            parsed = json.loads(_strip_json_fences(response.content))
+            if not isinstance(parsed, dict):
+                raise ValueError("Food Vision JSON is not an object.")
+        except (json.JSONDecodeError, ValueError) as error:
+            raise OpenRouterError(
+                "Respons Food Vision AI tidak berformat JSON yang valid.", retryable=True
+            ) from error
+        parsed = guard_food_result(parsed, profile)
         parsed["provider_used"] = response.provider_used
         parsed["model_used"] = response.model_used
         parsed["fallback_triggered"] = response.fallback_triggered

@@ -167,6 +167,11 @@ export function ProgressTab({
           <span className="text-[16px] font-semibold text-ink">Tren berat badan</span>
           <span className="text-[13px] text-muted">{weightHistory.length} catatan</span>
         </div>
+        {weightHistory.length === 0 && (
+          <p className="py-6 text-center text-[13px] text-muted">
+            Belum ada catatan berat. Simpan berat hari ini untuk memulai grafik.
+          </p>
+        )}
         <WeightChartSvg entries={weightHistory} targetWeight={targetW} />
 
         <div className="mt-4 flex items-center justify-between gap-2 rounded-full bg-canvas p-1.5 pl-4">
@@ -201,7 +206,7 @@ export function ProgressTab({
       <div className="rounded-[24px] bg-ink p-5 text-white">
         <div className="flex items-center justify-between">
           <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold">
-            Progress AI · Evaluasi 2 minggu
+            Evaluasi tren · dihitung dari catatanmu
           </span>
           <BadgeCheck className="h-5 w-5 text-brand-orange" />
         </div>
@@ -212,9 +217,9 @@ export function ProgressTab({
       <section className="flex flex-col gap-3">
         <SectionTitle title="Riwayat" />
         <div className="flex flex-col gap-2.5">
-          {history.map((entry, idx) => (
+          {history.map((entry) => (
             <div
-              key={idx}
+              key={entry.id}
               className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
             >
               <IconDot className="h-10 w-10 bg-brand-blueTint text-brand-blue">

@@ -1,5 +1,5 @@
 import React from "react";
-import { Activity, ChevronLeft, Download, X } from "lucide-react";
+import { Activity, ChevronLeft, Download, Info, WifiOff, X } from "lucide-react";
 import { AGENT_META, type AgentDomain, type WeightEntry } from "../types/habitfit";
 
 export function BrandHeader({ subtitle }: { subtitle?: string }) {
@@ -534,6 +534,33 @@ export function InstallPwaBanner({
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
+    </div>
+  );
+}
+
+
+/** Penafian medis. Wajib tampil di setiap layar yang menampilkan rekomendasi. */
+export function MedicalDisclaimer({ className = "" }: { className?: string }) {
+  return (
+    <div className={`flex items-start justify-center gap-1.5 text-center ${className}`}>
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
+      <p className="max-w-xs text-xs leading-relaxed text-muted">
+        HabitFit adalah pendamping gaya hidup preventif, bukan alat diagnosis atau pengganti saran
+        dokter dan ahli gizi. Konsultasikan kondisi medis dengan tenaga kesehatan.
+      </p>
+    </div>
+  );
+}
+
+export function OfflineBanner({ online }: { online: boolean }) {
+  if (online) return null;
+  return (
+    <div
+      role="status"
+      className="mb-4 flex items-center gap-2 rounded-[20px] bg-brand-orangeTint px-3.5 py-2.5 text-xs font-medium text-brand-orangeDark"
+    >
+      <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
+      Kamu sedang offline. Data tetap tersimpan di perangkat, fitur AI butuh koneksi internet.
     </div>
   );
 }

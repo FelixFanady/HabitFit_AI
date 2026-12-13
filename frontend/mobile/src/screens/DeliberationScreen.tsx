@@ -8,6 +8,7 @@ import {
   Shield,
   TrendingUp,
 } from "./deliberationIcons";
+import { MedicalDisclaimer } from "../components/ui";
 import { AGENT_META, type AgentDomain, type DeliberationMessage } from "../types/habitfit";
 
 function AgentIcon({ domain }: { domain: AgentDomain }) {
@@ -43,10 +44,10 @@ export function DeliberationScreen({
   const [showDetails] = useState(false);
 
   useEffect(() => {
-    if (messages.length === 0) {
+    if (messages.length === 0 && !isDeliberating) {
       onStartDeliberation();
     }
-  }, [messages.length, onStartDeliberation]);
+  }, [messages.length, isDeliberating, onStartDeliberation]);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-5">
@@ -71,9 +72,14 @@ export function DeliberationScreen({
           Lima pendamping AI sedang menyusun rencanamu
         </h1>
         <p className="mt-1 text-xs leading-5 text-muted">
-          Setiap agen memberi usulan, lalu saling mengoreksi. Coordinator merangkum
-          hasilnya.
+          Medical AI memeriksa lebih dulu, lalu empat agen lain memberi usulan dalam batas
+          aman itu. Coordinator merangkum hasilnya.
         </p>
+        {providerSummary && (
+          <p className="mt-2 inline-block rounded-full bg-surface px-3 py-1 text-[11px] font-medium text-muted shadow-card">
+            Sumber: {providerSummary}
+          </p>
+        )}
       </header>
 
       
@@ -132,6 +138,7 @@ export function DeliberationScreen({
           Lihat kesimpulan
         </button>
       </div>
+      <MedicalDisclaimer className="mt-4" />
     </div>
   );
 }

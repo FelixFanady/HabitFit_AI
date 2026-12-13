@@ -1,22 +1,41 @@
-"""Tests for HabitFit LLMGateway failover, coordinator, and FastAPI endpoints."""
+"""Tes hermetik HabitFit: failover gateway, penjaga keamanan, dan endpoint FastAPI.
+
+Tidak ada panggilan jaringan dan tidak membaca API key asli: settings, Supabase, dan coordinator
+diganti dengan versi palsu lewat monkeypatch.
+"""
 
 from __future__ import annotations
 
+import base64
 import json
+
+from fastapi.testclient import TestClient
 import pytest
-from fastapi import HTTPException
 
 from ai.gemini_client import GeminiError
 from ai.habitfit import HabitFitCoordinator
 from ai.llm_gateway import LLMGateway
-from ai.openrouter_client import ChatResponse
-from backend.main import (
-    admin_overview,
-    analyze_food_vision_base64,
-    consult_multi_agent,
-    get_config_status,
-)
-from backend.schemas import ConsultationRequest, FoodVisionBase64Request
+from ai.openrouter_client import ChatResponse, OpenRouterError
+from ai.safety import apply_safety_guard, find_allergen_hits, allergen_terms, guard_food_result
+from backend import main as backend_main
+from backend.config import Settings
+from backend.security import RateLimiter
+
+ADMIN_SECRET = "s" * 24
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+VALID_BODY = {
+    "profile": {
+        "age": 22,
+        "sex": "male",
+        "height_cm": 170,
+        "weight_kg": 72,
+        "goal": "turunkan berat badan",
+        "food_allergies": ["kacang"],
+        "medical_history": ["maag"],
+    },
+    "daily_context": {"available_minutes": 30},
+    "privacy": {"health_data_consent": True},
+}
 
 
 class _FailingGeminiClient:
@@ -62,6 +81,99 @@ class _FakeOpenRouterClient:
         )
 
 
+class _FakeCoordinator:
+    """Pengganti HabitFitCoordinator agar endpoint diuji tanpa LLM."""
+
+    error: Exception | None = None
+
+    def create_daily_plan(self, profile, daily_context):
+        if self.error:
+            raise self.error
+        return {
+            "summary": "ok",
+            "daily_calorie_target_kcal": 2000,
+            "daily_protein_target_g": 90,
+            "medical_veto_triggered": False,
+            "agent_reasoning": {
+                "Medical AI": {
+                    "status": "ok",
+                    "provider_used": "gemini",
+                    "model_used": "fake",
+                    "latency_ms": 5,
+                    "fallback_triggered": False,
+                    "auditable_rationale": "uji",
+                }
+            },
+            "execution_metrics": {"total_ms": 7},
+        }
+
+    def analyze_food_photo(self, *, image_bytes, mime_type, profile):
+        if self.error:
+            raise self.error
+        return {
+            "food_name": "Nasi tim ayam",
+            "calories_kcal": 380,
+            "protein_g": 24,
+            "is_safe": True,
+            "medical_safety_status": "safe",
+            "medical_warning": "",
+            "provider_used": "gemini",
+            "model_used": "fake",
+            "latency_ms": 9,
+        }
+
+
+class _DisabledSupabase:
+    enabled = False
+
+    def insert_rows(self, *_a, **_k):
+        return False
+
+    def fetch_rows(self, *_a, **_k):
+        return None
+
+    def upload_food_photo(self, *_a, **_k):
+        return None
+
+
+def _settings(**overrides) -> Settings:
+    base = dict(
+        gemini_api_key="g-test-key",
+        openrouter_api_key="",
+        supabase_url="",
+        supabase_anon_key="",
+        supabase_service_role_key="",
+        admin_secret=ADMIN_SECRET,
+        cors_origins=("http://localhost:5173",),
+        backend_port=8000,
+        rate_limit_ai_per_minute=3,
+        rate_limit_vision_per_minute=20,
+        rate_limit_admin_per_minute=50,
+        max_image_bytes=2048,
+    )
+    base.update(overrides)
+    return Settings(**base)
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    monkeypatch.setattr(backend_main, "settings", _settings())
+    monkeypatch.setattr(backend_main, "supabase_service", _DisabledSupabase())
+    monkeypatch.setattr(backend_main, "rate_limiter", RateLimiter())
+    monkeypatch.setattr(backend_main, "HabitFitCoordinator", _FakeCoordinator)
+    _FakeCoordinator.error = None
+    backend_main.RECENT_PROVIDER_LOGS.clear()
+    backend_main.RECENT_DELIBERATIONS.clear()
+    return TestClient(backend_main.app)
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+# --- Gateway & coordinator -------------------------------------------------------------
+
+
 def test_gateway_fails_over_from_gemini_to_openrouter():
     gateway = LLMGateway(
         gemini_client=_FailingGeminiClient(),  # type: ignore[arg-type]
@@ -78,37 +190,204 @@ def test_coordinator_with_gateway_failover():
         gemini_client=_FailingGeminiClient(),  # type: ignore[arg-type]
         openrouter_client=_FakeOpenRouterClient(),  # type: ignore[arg-type]
     )
-    coordinator = HabitFitCoordinator(client=gateway)
-    plan = coordinator.create_daily_plan(
-        profile={
-            "age": 22,
-            "sex": "male",
-            "height_cm": 170,
-            "weight_kg": 72,
-            "goal": "turunkan berat badan",
-            "medical_history": ["maag"],
-            "food_allergies": ["kacang", "seafood"],
-        },
-        daily_context={"available_minutes": 30},
+    plan = HabitFitCoordinator(client=gateway).create_daily_plan(
+        profile=VALID_BODY["profile"], daily_context={"available_minutes": 30}
     )
     assert plan["daily_calorie_target_kcal"] == 2300
     assert plan["medical_veto_triggered"] is True
     assert plan["fallback_triggered"] is True
+    assert plan["safety_adjustments"] == []
     assert len(plan["deliberation_feed"]) == 5
 
 
-def test_backend_handlers_and_validation():
-    status = get_config_status()
-    assert status.status == "ok"
+# --- Penjaga keamanan deterministik ----------------------------------------------------
 
-    with pytest.raises(HTTPException) as exc_info:
-        consult_multi_agent(ConsultationRequest(profile={"age": 10}, daily_context={}))
-    assert exc_info.value.status_code == 422
 
-    with pytest.raises(HTTPException) as vision_exc:
-        analyze_food_vision_base64(FoodVisionBase64Request(image_base64="not-valid-base64!!!"))
-    assert vision_exc.value.status_code in {422, 503}
+def test_safety_guard_clamps_calories_and_protein_and_flags_veto():
+    plan = {"daily_calorie_target_kcal": 600, "daily_protein_target_g": 400, "medical_veto_triggered": False}
+    result = apply_safety_guard(plan, {"sex": "female", "weight_kg": 60})
+    assert result["daily_calorie_target_kcal"] == 1200
+    assert result["daily_protein_target_g"] == 132  # 2.2 g/kg
+    assert result["medical_veto_triggered"] is True
+    assert len(result["safety_adjustments"]) == 2
+    assert "Penjaga keamanan sistem" in result["medical_adjustment_note"]
 
-    overview = admin_overview()
-    assert "metrics" in overview
-    assert "config" in overview
+
+def test_safety_guard_leaves_safe_plan_untouched():
+    plan = {"daily_calorie_target_kcal": 2200, "daily_protein_target_g": 100, "medical_veto_triggered": False}
+    result = apply_safety_guard(plan, {"sex": "male", "weight_kg": 72})
+    assert result["daily_calorie_target_kcal"] == 2200
+    assert result["medical_veto_triggered"] is False
+    assert result["safety_adjustments"] == []
+
+
+def test_safety_guard_removes_allergen_menu_but_keeps_negated_phrase():
+    plan = {
+        "daily_calorie_target_kcal": 2000,
+        "today_plan": {
+            "nutrition": ["Gado-gado bumbu kacang", "Salad ayam tanpa kacang", "Nasi + udang goreng"],
+        },
+    }
+    result = apply_safety_guard(plan, {"sex": "male", "weight_kg": 70, "food_allergies": ["Kacang", "Seafood"]})
+    assert result["today_plan"]["nutrition"] == ["Salad ayam tanpa kacang"]
+    assert result["medical_veto_triggered"] is True
+
+
+def test_find_allergen_hits_respects_negation():
+    terms = allergen_terms(["kacang"])
+    assert find_allergen_hits("sambal kacang", terms)
+    assert not find_allergen_hits("menu bebas kacang", terms)
+
+
+def test_food_guard_forces_veto_on_allergen_and_bounds_numbers():
+    result = guard_food_result(
+        {
+            "food_name": "Gado-gado",
+            "detected_ingredients": ["bumbu kacang", "tahu"],
+            "calories_kcal": 99999,
+            "protein_g": "18 g",
+            "medical_safety_status": "safe",
+            "is_safe": True,
+            "medical_warning": "",
+        },
+        {"food_allergies": ["kacang"]},
+    )
+    assert result["medical_safety_status"] == "veto"
+    assert result["is_safe"] is False
+    assert result["calories_kcal"] == 5000
+    assert result["protein_g"] == 18.0
+    assert "alergi" in result["medical_warning"]
+
+
+# --- Endpoint --------------------------------------------------------------------------
+
+
+def test_config_status_is_public(client):
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+    assert resp.json()["auth_required"] is False
+
+
+def test_consult_requires_health_consent(client):
+    body = {**VALID_BODY, "privacy": {"health_data_consent": False}}
+    resp = client.post("/api/v1/ai/consult", json=body)
+    assert resp.status_code == 403
+
+
+def test_consult_rejects_invalid_profile(client):
+    resp = client.post(
+        "/api/v1/ai/consult",
+        json={"profile": {"age": 10}, "daily_context": {}, "privacy": {"health_data_consent": True}},
+    )
+    assert resp.status_code == 422
+
+
+def test_consult_success_and_telemetry_has_no_user_identity(client):
+    resp = client.post("/api/v1/ai/consult", json={**VALID_BODY, "user_id": "attacker-uuid"})
+    assert resp.status_code == 200
+    assert resp.json()["daily_calorie_target_kcal"] == 2000
+    assert all("user_id" not in d for d in backend_main.RECENT_DELIBERATIONS)
+
+
+def test_consult_is_rate_limited(client):
+    codes = [client.post("/api/v1/ai/consult", json=VALID_BODY).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+
+
+def test_provider_error_details_are_not_leaked(client):
+    _FakeCoordinator.error = OpenRouterError("Gemini HTTP 403: key=AIza-SECRET-VALUE")
+    resp = client.post("/api/v1/ai/consult", json=VALID_BODY)
+    assert resp.status_code == 503
+    assert "SECRET" not in resp.text
+    assert "AIza" not in resp.text
+
+
+def test_auth_required_when_supabase_configured(monkeypatch, client):
+    monkeypatch.setattr(
+        backend_main,
+        "settings",
+        _settings(supabase_url="https://abc.supabase.co", supabase_anon_key="anon-real-key"),
+    )
+    assert client.post("/api/v1/ai/consult", json=VALID_BODY).status_code == 401
+
+    monkeypatch.setattr("backend.security.verify_supabase_token", lambda token, _s: None)
+    bad = client.post(
+        "/api/v1/ai/consult", json=VALID_BODY, headers={"Authorization": "Bearer palsu"}
+    )
+    assert bad.status_code == 401
+
+    monkeypatch.setattr("backend.security.verify_supabase_token", lambda token, _s: "user-123")
+    good = client.post(
+        "/api/v1/ai/consult", json=VALID_BODY, headers={"Authorization": "Bearer valid"}
+    )
+    assert good.status_code == 200
+
+
+def test_food_vision_validates_mime_size_and_base64(client):
+    base = {"profile": {}, "privacy": {"health_data_consent": True}}
+    wrong_mime = client.post(
+        "/api/v1/ai/food-vision-base64",
+        json={**base, "image_base64": _b64(PNG_BYTES), "mime_type": "application/pdf"},
+    )
+    assert wrong_mime.status_code == 415
+
+    too_big = client.post(
+        "/api/v1/ai/food-vision-base64",
+        json={**base, "image_base64": _b64(b"0" * 5000), "mime_type": "image/png"},
+    )
+    assert too_big.status_code == 413
+
+    bad_b64 = client.post(
+        "/api/v1/ai/food-vision-base64",
+        json={**base, "image_base64": "bukan-base64!!!", "mime_type": "image/png"},
+    )
+    assert bad_b64.status_code == 422
+
+    no_consent = client.post(
+        "/api/v1/ai/food-vision-base64",
+        json={"image_base64": _b64(PNG_BYTES), "mime_type": "image/png", "profile": {}},
+    )
+    assert no_consent.status_code == 403
+
+
+def test_food_vision_success(client):
+    resp = client.post(
+        "/api/v1/ai/food-vision-base64",
+        json={
+            "image_base64": "data:image/png;base64," + _b64(PNG_BYTES),
+            "mime_type": "image/png",
+            "profile": {},
+            "privacy": {"health_data_consent": True},
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.json()["food_name"] == "Nasi tim ayam"
+
+
+def test_admin_disabled_without_real_secret(monkeypatch, client):
+    monkeypatch.setattr(backend_main, "settings", _settings(admin_secret="change-this-admin-secret"))
+    resp = client.get("/api/v1/admin/overview", headers={"X-Admin-Secret": "change-this-admin-secret"})
+    assert resp.status_code == 503
+
+
+def test_admin_requires_correct_secret(client):
+    assert client.get("/api/v1/admin/overview").status_code == 403
+    assert client.get("/api/v1/admin/overview", headers={"X-Admin-Secret": "salah"}).status_code == 403
+
+    ok = client.get("/api/v1/admin/overview", headers={"X-Admin-Secret": ADMIN_SECRET})
+    assert ok.status_code == 200
+    data = ok.json()
+    assert "metrics" in data and "config" in data
+
+
+def test_admin_secret_allows_synthetic_consult_without_jwt(monkeypatch, client):
+    monkeypatch.setattr(
+        backend_main,
+        "settings",
+        _settings(supabase_url="https://abc.supabase.co", supabase_anon_key="anon-real-key"),
+    )
+    resp = client.post(
+        "/api/v1/ai/consult", json=VALID_BODY, headers={"X-Admin-Secret": ADMIN_SECRET}
+    )
+    assert resp.status_code == 200

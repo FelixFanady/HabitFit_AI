@@ -7,11 +7,12 @@ import {
   Target,
   Utensils,
 } from "lucide-react";
-import { AgentPill, FlatCard } from "../components/ui";
-import type { UserProfile } from "../types/habitfit";
+import { AgentPill, FlatCard, MedicalDisclaimer } from "../components/ui";
+import type { AiPlan, UserProfile } from "../types/habitfit";
 
 export function PlanSummaryScreen({
   profile,
+  aiPlan,
   targetCalories,
   targetProteinG,
   medicalAdjustmentNote,
@@ -20,6 +21,7 @@ export function PlanSummaryScreen({
   onStartJourney,
 }: {
   profile: UserProfile;
+  aiPlan: AiPlan | null;
   targetCalories: number;
   targetProteinG: number;
   medicalAdjustmentNote: string;
@@ -57,7 +59,9 @@ export function PlanSummaryScreen({
           <span className="text-lg font-semibold text-brand-blueTint">kkal</span>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-brand-blueTint">
-          Hasil kesepakatan lima agen dan Coordinator untuk {profile.displayName}.
+          {aiPlan?.source === "ai"
+            ? `Hasil konsultasi lima agen dan Coordinator untuk ${profile.displayName}.`
+            : `Estimasi simulasi lokal untuk ${profile.displayName}${aiPlan?.sourceNote ? ` (${aiPlan.sourceNote})` : ""}. Bukan hasil AI.`}
         </p>
       </div>
 
@@ -68,35 +72,39 @@ export function PlanSummaryScreen({
             iconBg="bg-brand-greenTint"
             agent="NUTRITION AI"
             title={`${targetCalories} kkal per hari`}
-            subtitle={`Protein ${Math.round(targetProteinG)} g · defisit aman`}
+            subtitle={`Protein ${Math.round(targetProteinG)} g`}
           />
           <ConsensusRow
             icon={<ShieldCheck className="h-5 w-5 text-brand-red" />}
             iconBg="bg-brand-redTint"
             agent="MEDICAL AI"
             title={allergiesLabel}
-            subtitle="Hindari makanan pedas dan telat makan"
+            subtitle={aiPlan?.safetyNotes[0] ?? "Menu disaring sesuai alergi dan kondisimu"}
           />
           <ConsensusRow
             icon={<Dumbbell className="h-5 w-5 text-brand-blue" />}
             iconBg="bg-brand-blueTint"
             agent="FITNESS AI"
-            title="4 sesi latihan per minggu"
-            subtitle="Sen, Rab, Jum, Sab"
+            title={aiPlan?.movement[0] ?? "Belum ada saran aktivitas"}
+            subtitle={aiPlan?.movement[1] ?? "Aktivitas hari ini"}
           />
           <ConsensusRow
             icon={<Clock className="h-5 w-5 text-brand-orange" />}
             iconBg="bg-brand-orangeTint"
             agent="BEHAVIORAL AI"
-            title="Latihan pukul 06.00"
-            subtitle="Minum 8 gelas air · tidur sebelum 22.30"
+            title={aiPlan?.habit[0] ?? "Belum ada saran kebiasaan"}
+            subtitle={aiPlan?.habit[1] ?? "Kebiasaan hari ini"}
           />
           <ConsensusRow
             icon={<Target className="h-5 w-5 text-muted" />}
             iconBg="bg-canvas"
             agent="PROGRESS AI"
             title={`Target ${Math.round(profile.targetWeightKg)} kg`}
-            subtitle="Sekitar 20 minggu · evaluasi tiap 2 minggu"
+            subtitle={
+              aiPlan && aiPlan.tracking.length > 0
+                ? aiPlan.tracking.slice(0, 2).join(" · ")
+                : "Catat berat badan secara berkala"
+            }
           />
         </div>
       </FlatCard>
@@ -117,15 +125,14 @@ export function PlanSummaryScreen({
           </div>
           <div>
             <p className="text-xs font-semibold text-ink">{medicalAdjustmentNote}</p>
-            <p className="mt-0.5 text-[11px] text-muted">{medicalAdjustmentDetail}</p>
+            {medicalAdjustmentDetail && (
+              <p className="mt-0.5 text-[11px] leading-snug text-muted">{medicalAdjustmentDetail}</p>
+            )}
           </div>
         </div>
       </FlatCard>
 
-      <p className="px-2 text-center text-xs leading-relaxed text-muted">
-        HabitFit adalah pendamping gaya hidup, bukan pengganti saran dokter atau ahli
-        gizi.
-      </p>
+      <MedicalDisclaimer />
 
       <div className="grid grid-cols-2 gap-3 pt-1">
         <button

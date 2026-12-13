@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BarChart3, Calendar, Home, User, Utensils } from "lucide-react";
-import { InstallPwaBanner } from "../components/ui";
+import { InstallPwaBanner, OfflineBanner } from "../components/ui";
+import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { HomeTab } from "./tabs/HomeTab";
 import { NutritionTab } from "./tabs/NutritionTab";
 import { ProfileTab } from "./tabs/ProfileTab";
@@ -23,6 +24,7 @@ export function MainShell({
   onInstallPwa,
   onDismissInstall,
   onReplan,
+  onSignOut,
   onResetAll,
 }: {
   store: ReturnType<typeof useHabitFitStore>;
@@ -30,10 +32,12 @@ export function MainShell({
   onInstallPwa: () => void;
   onDismissInstall: () => void;
   onReplan: () => void;
+  onSignOut: () => void;
   onResetAll: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<MainTab>("beranda");
   const [toast, setToast] = useState<string | null>(null);
+  const online = useOnlineStatus();
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -49,6 +53,7 @@ export function MainShell({
       )}
 
       <main className="pt-safe flex-1 px-5 pb-32 pt-6">
+        <OfflineBanner online={online} />
         <InstallPwaBanner
           canInstall={canInstallPwa}
           onInstall={onInstallPwa}
@@ -59,6 +64,7 @@ export function MainShell({
           <HomeTab
             profile={store.profile}
             coordinatorBanner={store.coordinatorBanner}
+            aiPlan={store.aiPlan}
             targetCalories={store.targetCalories}
             consumedCalories={store.consumedCalories}
             remainingCalories={store.remainingCalories}
@@ -120,8 +126,20 @@ export function MainShell({
             profile={store.profile}
             targetCalories={store.targetCalories}
             targetProteinG={store.targetProteinG}
+            aiPlan={store.aiPlan}
+            consent={store.consent}
+            onConsentChange={store.setConsent}
             onReplan={onReplan}
-            onResetAll={onResetAll}
+            onSignOut={onSignOut}
+            onResetAll={() => {
+              if (
+                window.confirm(
+                  "Hapus semua data kesehatan di perangkat ini dan di akunmu? Tindakan ini tidak bisa dibatalkan."
+                )
+              ) {
+                onResetAll();
+              }
+            }}
             onBack={() => setActiveTab("beranda")}
           />
         )}

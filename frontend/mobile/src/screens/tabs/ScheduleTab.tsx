@@ -152,6 +152,12 @@ export function ScheduleTab({
 
       <section className="flex flex-col gap-3">
         <SectionTitle title={`Latihan Rutin (${weeklyRoutines.length})`} />
+        {weeklyRoutines.length === 0 && (
+          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
+            Belum ada latihan rutin. Aktivitas yang disarankan agen hari ini ada di Agenda pada tab
+            Beranda.
+          </p>
+        )}
         <div className="flex flex-col gap-2.5">
           {weeklyRoutines.map((r) => (
             <div

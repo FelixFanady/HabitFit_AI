@@ -6,6 +6,7 @@ import { OnboardingScreen } from "./screens/OnboardingScreen";
 import { PlanSummaryScreen } from "./screens/PlanSummaryScreen";
 import { ProcessingScreen } from "./screens/ProcessingScreen";
 import { RegisterScreen } from "./screens/RegisterScreen";
+import { isSupabaseConfigured } from "./lib/supabase";
 import type { AppStage } from "./types/habitfit";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -15,11 +16,23 @@ interface BeforeInstallPromptEvent extends Event {
 
 export default function App() {
   const store = useHabitFitStore();
-  const [stage, setStage] = useState<AppStage>("register");
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
-    null
-  );
+  const [stage, setStage] = useState<AppStage | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
+
+  // Tentukan layar awal setelah status sesi diketahui, supaya refresh tidak kembali ke pendaftaran.
+  useEffect(() => {
+    if (stage !== null || !store.authReady) return;
+    const signedIn = !isSupabaseConfigured || store.userId !== null;
+    setStage(signedIn && store.onboarded ? "main" : "register");
+  }, [stage, store.authReady, store.userId, store.onboarded]);
+
+  // Sesi berakhir saat aplikasi sedang dipakai: kembali ke layar masuk.
+  useEffect(() => {
+    if (isSupabaseConfigured && store.authReady && store.userId === null && stage === "main") {
+      setStage("register");
+    }
+  }, [store.authReady, store.userId, stage]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -37,14 +50,25 @@ export default function App() {
     setInstallPrompt(null);
   };
 
+  if (stage === null) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center text-sm text-muted" role="status">
+        Memuat...
+      </div>
+    );
+  }
+
   if (stage === "register") {
     return (
       <RegisterScreen
         profile={store.profile}
+        consent={store.consent}
+        onConsentChange={store.setConsent}
         onFillSample={store.fillSampleData}
-        onSubmit={async (data) => {
-          await store.signUpOrContinue(data);
-          setStage("onboarding");
+        onSubmit={async (data, mode) => {
+          const result = await store.authenticate(data, mode);
+          if (result.ok) setStage(result.onboarded ? "main" : "onboarding");
+          return result;
         }}
       />
     );
@@ -86,12 +110,16 @@ export default function App() {
     return (
       <PlanSummaryScreen
         profile={store.profile}
+        aiPlan={store.aiPlan}
         targetCalories={store.targetCalories}
         targetProteinG={store.targetProteinG}
         medicalAdjustmentNote={store.medicalAdjustmentNote}
         medicalAdjustmentDetail={store.medicalAdjustmentDetail}
         onEditData={() => setStage("onboarding")}
-        onStartJourney={() => setStage("main")}
+        onStartJourney={() => {
+          store.completeOnboarding();
+          setStage("main");
+        }}
       />
     );
   }
@@ -103,8 +131,12 @@ export default function App() {
       onInstallPwa={handleInstallPwa}
       onDismissInstall={() => setInstallDismissed(true)}
       onReplan={() => setStage("onboarding")}
-      onResetAll={() => {
-        store.resetAllData();
+      onSignOut={async () => {
+        await store.signOut();
+        setStage("register");
+      }}
+      onResetAll={async () => {
+        await store.resetAllData();
         setStage("register");
       }}
     />

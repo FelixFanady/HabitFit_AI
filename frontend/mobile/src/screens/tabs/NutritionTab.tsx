@@ -43,7 +43,7 @@ export function NutritionTab({
   loggedMeals: MealLog[];
   safeRecommendedMeals: RecommendedMeal[];
   filteredOutMealsCount: number;
-  onAddMeal: (meal: Omit<MealLog, "id">) => void;
+  onAddMeal: (meal: Omit<MealLog, "id" | "loggedDate">) => void;
   onRemoveMeal: (id: string) => void;
   onScanPhoto: (file: File) => Promise<FoodVisionResult>;
   onOpenProfile: () => void;
@@ -53,6 +53,7 @@ export function NutritionTab({
   const [visionResult, setVisionResult] = useState<FoodVisionResult | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
 
   const [manualName, setManualName] = useState("");
   const [manualCal, setManualCal] = useState("350");
@@ -63,14 +64,18 @@ export function NutritionTab({
   const protPct =
     targetProteinG > 0 ? Math.min(100, Math.round((consumedProtein / targetProteinG) * 100)) : 0;
   const proteinGap = Math.max(0, Math.round(targetProteinG - consumedProtein));
+  const topProteinPick = [...safeRecommendedMeals].sort((a, b) => b.proteinG - a.proteinG)[0];
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setScanning(true);
+    setScanError(null);
     try {
       const res = await onScanPhoto(file);
       setVisionResult(res);
+    } catch (error) {
+      setScanError(error instanceof Error ? error.message : "Foto belum bisa dianalisis.");
     } finally {
       setScanning(false);
       e.target.value = "";
@@ -147,8 +152,15 @@ export function NutritionTab({
           </IconDot>
           <p className="text-[13px] leading-snug text-ink">
             <span className="font-semibold text-brand-green">Nutrition AI: </span>
-            protein masih kurang {proteinGap} g. Pilihan aman:{" "}
-            <span className="font-semibold">salad ayam (28 g)</span>.
+            {topProteinPick
+              ? `protein masih kurang ${proteinGap} g. Pilihan aman: `
+              : `protein masih kurang ${proteinGap} g.`}
+            {topProteinPick && (
+              <span className="font-semibold">
+                {topProteinPick.name} ({Math.round(topProteinPick.proteinG)} g)
+              </span>
+            )}
+            .
           </p>
         </div>
       </FlatCard>
@@ -184,9 +196,20 @@ export function NutritionTab({
         </button>
       </div>
 
+      {scanError && (
+        <p role="alert" className="rounded-2xl bg-brand-redTint px-4 py-3 text-[13px] text-brand-red">
+          {scanError}. Kamu tetap bisa mencatat makanan lewat Tambah Manual.
+        </p>
+      )}
+
       {/* Tercatat */}
       <section className="flex flex-col gap-3">
         <SectionTitle title={`Tercatat Hari Ini (${loggedMeals.length})`} />
+        {loggedMeals.length === 0 && (
+          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
+            Belum ada makanan tercatat hari ini.
+          </p>
+        )}
         <div className="flex flex-col gap-2.5">
           {loggedMeals.map((meal) => (
             <div
@@ -292,6 +315,9 @@ export function NutritionTab({
           <p className="mt-1 text-[13px] text-muted">
             {visionResult.calories_kcal} kkal · Protein {visionResult.protein_g} g
             {visionResult.estimated_portion ? ` · ${visionResult.estimated_portion}` : ""}
+          </p>
+          <p className="mt-2 text-[11px] leading-snug text-muted">
+            Estimasi dari foto bisa meleset. Periksa kembali sebelum dicatat. Bukan saran medis.
           </p>
           {visionResult.medical_warning && (
             <div

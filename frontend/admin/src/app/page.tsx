@@ -55,9 +55,6 @@ interface OverviewData {
   }>;
 }
 
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
-
 export default function AdminDashboardPage() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean>(true);
@@ -68,9 +65,7 @@ export default function AdminDashboardPage() {
   const fetchOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/v1/admin/overview`, {
-        cache: "no-store",
-      });
+      const res = await fetch("/api/overview", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as OverviewData;
       setData(json);
@@ -90,28 +85,7 @@ export default function AdminDashboardPage() {
     setSimulating(true);
     setSimStatus(null);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/v1/ai/consult`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profile: {
-            age: 22,
-            sex: "male",
-            height_cm: 170,
-            weight_kg: 72,
-            target_weight_kg: 66,
-            goal: "turunkan berat badan",
-            activity_level: "sedang",
-            food_allergies: ["kacang", "seafood"],
-            medical_history: ["maag"],
-            country: "Indonesia",
-          },
-          daily_context: {
-            available_minutes: 30,
-            preferred_workout_time: "06:00",
-          },
-        }),
-      });
+      const res = await fetch("/api/consult", { method: "POST" });
       const body = await res.json();
       if (!res.ok) {
         setSimStatus(`Gagal: ${body.detail || res.statusText}`);
@@ -122,7 +96,7 @@ export default function AdminDashboardPage() {
         await fetchOverview();
       }
     } catch {
-      setSimStatus("Backend FastAPI belum berjalan di port 8000.");
+      setSimStatus("Backend FastAPI belum berjalan atau tidak terjangkau.");
     } finally {
       setSimulating(false);
     }

@@ -1,8 +1,7 @@
 import type { FoodVisionResult, UserProfile } from "../types/habitfit";
 
-export const BACKEND_URL = (
-  import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"
-).replace(/\/$/, "");
+/** Kosong = same-origin. Dev/preview Vite meneruskan /api ke backend lewat proxy. */
+export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL ?? "").trim().replace(/\/$/, "");
 
 export function computeBmi(profile: UserProfile): { value: number; category: string } {
   const meters = profile.heightCm / 100;
@@ -15,9 +14,9 @@ export function computeBmi(profile: UserProfile): { value: number; category: str
   return { value, category };
 }
 
-export function buildBackendPayload(profile: UserProfile, userId?: string) {
+export function buildBackendPayload(profile: UserProfile, consent: boolean) {
+  // Nama dan email sengaja tidak dikirim ke backend/LLM (minimisasi data).
   return {
-    user_id: userId,
     profile: {
       age: profile.age,
       sex: profile.sex,
@@ -37,57 +36,111 @@ export function buildBackendPayload(profile: UserProfile, userId?: string) {
       sleep_last_night: { wake_time: profile.wakeTime },
       busiest_time: profile.busiestTime.toLowerCase(),
     },
-    privacy: { health_data_consent: true },
+    privacy: { health_data_consent: consent },
   };
 }
 
-export async function runMultiAgentConsultation(
-  profile: UserProfile,
-  userId?: string
-): Promise<Record<string, unknown> | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55000);
-  try {
-    const res = await fetch(`${BACKEND_URL}/api/v1/ai/consult`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildBackendPayload(profile, userId)),
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as Record<string, unknown>;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
+export type ApiErrorKind =
+  | "timeout"
+  | "network"
+  | "unauthorized"
+  | "forbidden"
+  | "rate_limited"
+  | "too_large"
+  | "unavailable"
+  | "invalid";
+
+export type ApiResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; kind: ApiErrorKind; status?: number };
+
+export function kindFromStatus(status: number): ApiErrorKind {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 413) return "too_large";
+  if (status === 429) return "rate_limited";
+  if (status === 400 || status === 415 || status === 422) return "invalid";
+  return "unavailable";
+}
+
+/** Pesan untuk pengguna. Menyebut penyebab sebenarnya, bukan selalu "API key belum diisi". */
+export function describeApiError(kind: ApiErrorKind): string {
+  switch (kind) {
+    case "timeout":
+      return "Server AI terlalu lama menjawab";
+    case "network":
+      return "Server tidak terjangkau (periksa koneksi atau backend)";
+    case "unauthorized":
+      return "Sesi belum masuk atau sudah berakhir";
+    case "forbidden":
+      return "Izin pengolahan data kesehatan belum diberikan";
+    case "rate_limited":
+      return "Terlalu banyak permintaan, coba lagi sebentar lagi";
+    case "too_large":
+      return "Ukuran foto terlalu besar";
+    case "invalid":
+      return "Data yang dikirim ditolak server";
+    default:
+      return "Layanan AI sedang tidak tersedia";
   }
 }
 
-export async function analyzeFoodPhotoBase64(params: {
+async function postJson<T>(
+  path: string,
+  body: unknown,
+  opts: { token?: string | null; timeoutMs: number }
+): Promise<ApiResult<T>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+    const res = await fetch(`${BACKEND_URL}${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!res.ok) return { ok: false, kind: kindFromStatus(res.status), status: res.status };
+    return { ok: true, data: (await res.json()) as T };
+  } catch (error) {
+    const aborted = error instanceof DOMException && error.name === "AbortError";
+    return { ok: false, kind: aborted ? "timeout" : "network" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Backend menjalankan Medical AI, empat agen, lalu sintesis secara berurutan, jadi beri waktu cukup.
+const CONSULT_TIMEOUT_MS = 100_000;
+const VISION_TIMEOUT_MS = 60_000;
+
+export function runMultiAgentConsultation(
+  profile: UserProfile,
+  opts: { token?: string | null; consent: boolean }
+): Promise<ApiResult<Record<string, unknown>>> {
+  return postJson("/api/v1/ai/consult", buildBackendPayload(profile, opts.consent), {
+    token: opts.token,
+    timeoutMs: CONSULT_TIMEOUT_MS,
+  });
+}
+
+export function analyzeFoodPhotoBase64(params: {
   imageBase64: string;
   mimeType: string;
   profile: UserProfile;
-  userId?: string;
-}): Promise<FoodVisionResult | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
-  try {
-    const res = await fetch(`${BACKEND_URL}/api/v1/ai/food-vision-base64`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        user_id: params.userId,
-        image_base64: params.imageBase64,
-        mime_type: params.mimeType,
-        profile: buildBackendPayload(params.profile).profile,
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as FoodVisionResult;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
+  token?: string | null;
+  consent: boolean;
+}): Promise<ApiResult<FoodVisionResult>> {
+  const payload = buildBackendPayload(params.profile, params.consent);
+  return postJson(
+    "/api/v1/ai/food-vision-base64",
+    {
+      image_base64: params.imageBase64,
+      mime_type: params.mimeType,
+      profile: payload.profile,
+      privacy: payload.privacy,
+    },
+    { token: params.token, timeoutMs: VISION_TIMEOUT_MS }
+  );
 }

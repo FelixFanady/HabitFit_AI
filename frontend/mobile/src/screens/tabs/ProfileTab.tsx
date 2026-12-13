@@ -1,6 +1,6 @@
 import {
   Dumbbell,
-  Info,
+  LogOut,
   Ruler,
   Scale,
   ShieldCheck,
@@ -8,22 +8,37 @@ import {
   Trash2,
   Utensils,
 } from "lucide-react";
-import { FlatCard, IconDot, ScreenHeader, SectionTitle, StatTile } from "../../components/ui";
+import {
+  FlatCard,
+  IconDot,
+  MedicalDisclaimer,
+  ScreenHeader,
+  SectionTitle,
+  StatTile,
+} from "../../components/ui";
 import { computeBmi } from "../../lib/api";
-import type { UserProfile } from "../../types/habitfit";
+import type { AiPlan, UserProfile } from "../../types/habitfit";
 
 export function ProfileTab({
   profile,
   targetCalories,
   targetProteinG,
+  aiPlan,
+  consent,
+  onConsentChange,
   onReplan,
+  onSignOut,
   onResetAll,
   onBack,
 }: {
   profile: UserProfile;
   targetCalories: number;
   targetProteinG: number;
+  aiPlan: AiPlan | null;
+  consent: boolean;
+  onConsentChange: (value: boolean) => void;
   onReplan: () => void;
+  onSignOut: () => void;
   onResetAll: () => void;
   onBack: () => void;
 }) {
@@ -61,8 +76,14 @@ export function ProfileTab({
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-semibold tracking-tight text-ink">Rencana Aktif</h2>
-          <span className="rounded-full bg-brand-greenTint px-2.5 py-1 text-[11px] font-semibold text-brand-green">
-            Sinkron 5 Agen
+          <span
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              aiPlan?.source === "ai"
+                ? "bg-brand-greenTint text-brand-green"
+                : "bg-brand-orangeTint text-brand-orangeDark"
+            }`}
+          >
+            {aiPlan?.source === "ai" ? "Hasil 5 Agen AI" : aiPlan ? "Simulasi lokal" : "Belum disusun"}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -81,9 +102,9 @@ export function ProfileTab({
             iconClass="bg-brand-orangeTint text-brand-orange"
           />
           <StatTile
-            label="Latihan"
-            value="4"
-            unit="sesi/minggu"
+            label="Aktivitas hari ini"
+            value={String(aiPlan?.movement.length ?? 0)}
+            unit="saran"
             icon={<Dumbbell className="h-3.5 w-3.5" />}
             iconClass="bg-brand-blueTint text-brand-blue"
           />
@@ -146,6 +167,25 @@ export function ProfileTab({
         </FlatCard>
       </section>
 
+      <section className="flex flex-col gap-3">
+        <SectionTitle title="Privasi" />
+        <FlatCard className="px-5 py-4">
+          <label className="flex items-start gap-3 text-[13px] leading-relaxed text-ink">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => onConsentChange(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-brand-orange"
+            />
+            <span>
+              Izinkan data kesehatan (usia, tinggi, berat, alergi, kondisi medis, foto makanan)
+              diproses layanan AI pihak ketiga. Nama dan email tidak dikirim. Bila dicabut, fitur
+              AI berhenti dan aplikasi memakai simulasi lokal.
+            </span>
+          </label>
+        </FlatCard>
+      </section>
+
       <div className="flex flex-col gap-3">
         <button
           type="button"
@@ -163,14 +203,17 @@ export function ProfileTab({
           <Trash2 className="h-4 w-4" />
           Hapus semua data
         </button>
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-semibold text-muted"
+        >
+          <LogOut className="h-4 w-4" />
+          Keluar dari perangkat ini
+        </button>
       </div>
 
-      <div className="flex items-start justify-center gap-1.5 text-center">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
-        <p className="max-w-xs text-xs text-muted">
-          HabitFit adalah pendamping gaya hidup, bukan pengganti saran dokter atau ahli gizi.
-        </p>
-      </div>
+      <MedicalDisclaimer />
     </div>
   );
 }

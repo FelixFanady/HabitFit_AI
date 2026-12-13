@@ -1,12 +1,30 @@
-"""Lightweight Supabase REST & Storage integration using httpx."""
+"""Lightweight Supabase REST & Storage integration using httpx.
+
+Layanan ini hanya dipakai backend dengan service-role key (menulis telemetri, mengunggah foto,
+membaca data admin). Kunci anon tidak dipakai di sini karena RLS menolak tulis tanpa sesi pengguna.
+"""
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 import uuid
+
 import httpx
 
 from .config import Settings
+
+logger = logging.getLogger("habitfit.supabase")
+
+PHOTO_BUCKET = "food-photos"
+SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 7
+_MIME_EXTENSIONS = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/heic": "heic",
+    "image/heif": "heif",
+}
 
 
 class SupabaseService:
@@ -14,16 +32,11 @@ class SupabaseService:
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self._key = (
-            settings.supabase_service_role_key
-            if settings.supabase_service_role_key
-            and "your-" not in settings.supabase_service_role_key.lower()
-            else settings.supabase_anon_key
-        )
+        self._key = settings.supabase_service_role_key if settings.supabase_service_configured else ""
 
     @property
     def enabled(self) -> bool:
-        return self.settings.supabase_configured and bool(self._key)
+        return settings_ready(self.settings) and bool(self._key)
 
     def _headers(self, prefer: str | None = None) -> dict[str, str]:
         headers = {
@@ -46,8 +59,11 @@ class SupabaseService:
                     headers=self._headers(prefer="return=minimal"),
                     json=rows,
                 )
+                if resp.status_code >= 300:
+                    logger.warning("Supabase insert %s gagal: HTTP %s", table, resp.status_code)
                 return resp.status_code < 300
-        except httpx.HTTPError:
+        except httpx.HTTPError as error:
+            logger.warning("Supabase insert %s gagal: %s", table, error.__class__.__name__)
             return False
 
     def fetch_rows(
@@ -81,21 +97,41 @@ class SupabaseService:
         image_bytes: bytes,
         mime_type: str,
     ) -> str | None:
+        """Unggah ke bucket privat dan kembalikan signed URL berumur terbatas."""
         if not self.enabled:
             return None
-        ext = "png" if "png" in mime_type else "jpg"
+        ext = _MIME_EXTENSIONS.get(mime_type, "jpg")
         object_path = f"{user_id}/{uuid.uuid4().hex}.{ext}"
-        url = f"{self.settings.supabase_url}/storage/v1/object/food-photos/{object_path}"
-        headers = {
-            "apikey": self._key,
-            "Authorization": f"Bearer {self._key}",
-            "Content-Type": mime_type,
-        }
+        base = f"{self.settings.supabase_url}/storage/v1/object"
         try:
             with httpx.Client(timeout=15.0) as client:
-                resp = client.post(url, headers=headers, content=image_bytes)
-                if resp.status_code < 300:
-                    return f"{self.settings.supabase_url}/storage/v1/object/public/food-photos/{object_path}"
-        except httpx.HTTPError:
-            pass
-        return None
+                resp = client.post(
+                    f"{base}/{PHOTO_BUCKET}/{object_path}",
+                    headers={
+                        "apikey": self._key,
+                        "Authorization": f"Bearer {self._key}",
+                        "Content-Type": mime_type,
+                    },
+                    content=image_bytes,
+                )
+                if resp.status_code >= 300:
+                    return None
+                signed = client.post(
+                    f"{base}/sign/{PHOTO_BUCKET}/{object_path}",
+                    headers=self._headers(),
+                    json={"expiresIn": SIGNED_URL_TTL_SECONDS},
+                )
+                if signed.status_code >= 300:
+                    return None
+                signed_path = signed.json().get("signedURL")
+                if not isinstance(signed_path, str) or not signed_path:
+                    return None
+                if signed_path.startswith("http"):
+                    return signed_path
+                return f"{self.settings.supabase_url}/storage/v1{signed_path}"
+        except (httpx.HTTPError, ValueError):
+            return None
+
+
+def settings_ready(settings: Settings) -> bool:
+    return settings.supabase_service_configured

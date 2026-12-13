@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Bell, Check, Flame, PersonStanding, Sparkles } from "lucide-react";
-import { AgentPill, SectionTitle, WeekStrip } from "../../components/ui";
+import { AgentPill, MedicalDisclaimer, SectionTitle, WeekStrip } from "../../components/ui";
 import { computeBmi } from "../../lib/api";
-import type { AgendaItem, MainTab, UserProfile } from "../../types/habitfit";
+import type { AgendaItem, AiPlan, MainTab, UserProfile } from "../../types/habitfit";
 
 function greeting() {
   const h = new Date().getHours();
@@ -15,6 +15,7 @@ function greeting() {
 export function HomeTab({
   profile,
   coordinatorBanner,
+  aiPlan,
   targetCalories,
   consumedCalories,
   remainingCalories,
@@ -29,6 +30,7 @@ export function HomeTab({
 }: {
   profile: UserProfile;
   coordinatorBanner: string;
+  aiPlan: AiPlan | null;
   targetCalories: number;
   consumedCalories: number;
   remainingCalories: number;
@@ -160,8 +162,27 @@ export function HomeTab({
           <Sparkles className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-brand-blue">Coordinator AI</p>
+          <p className="text-[13px] font-semibold text-brand-blue">
+            {aiPlan?.source === "local" ? "Simulasi lokal" : "Coordinator AI"}
+          </p>
           <p className="mt-0.5 text-[13px] leading-snug text-ink">{coordinatorBanner}</p>
+          {aiPlan?.source === "local" && aiPlan.sourceNote && (
+            <p className="mt-1 text-[12px] leading-snug text-brand-orangeDark">
+              Bukan hasil AI: {aiPlan.sourceNote}.
+            </p>
+          )}
+          {aiPlan && aiPlan.safetyNotes.length > 0 && (
+            <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[12px] leading-snug text-brand-red">
+              {aiPlan.safetyNotes.slice(0, 4).map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          )}
+          {aiPlan && aiPlan.questions.length > 0 && (
+            <p className="mt-2 text-[12px] leading-snug text-muted">
+              Pertanyaan agen: {aiPlan.questions[0]}
+            </p>
+          )}
         </div>
       </div>
 
@@ -172,6 +193,11 @@ export function HomeTab({
           actionLabel="Lihat jadwal"
           onAction={() => onSwitchTab("jadwal")}
         />
+        {agendas.length === 0 && (
+          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
+            Belum ada agenda. Susun rencana dari tab Profil, atau tambah agenda manual di tab Jadwal.
+          </p>
+        )}
         <div className="flex flex-col gap-2.5">
           {agendas.map((item) => (
             <button
@@ -212,6 +238,8 @@ export function HomeTab({
           ))}
         </div>
       </section>
+
+      <MedicalDisclaimer />
     </div>
   );
 }

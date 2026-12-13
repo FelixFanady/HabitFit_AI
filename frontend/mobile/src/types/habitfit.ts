@@ -40,6 +40,8 @@ export interface AgendaItem {
   subtitle: string;
   agent: AgentDomain;
   isCompleted: boolean;
+  /** "plan" = dibuat dari rencana AI/simulasi, diganti saat konsultasi ulang. "manual" = dibuat pengguna. */
+  source?: "plan" | "manual";
 }
 
 export interface WeeklyRoutine {
@@ -58,6 +60,8 @@ export interface MealLog {
   proteinG: number;
   safetyStatus: "safe" | "caution" | "veto";
   note?: string;
+  /** Tanggal lokal (YYYY-MM-DD). Hanya makanan hari ini dihitung ke asupan. */
+  loggedDate: string;
 }
 
 export interface RecommendedMeal {
@@ -71,9 +75,28 @@ export interface RecommendedMeal {
 }
 
 export interface WeightEntry {
+  id: string;
+  /** Tanggal lokal (YYYY-MM-DD). */
+  isoDate: string;
   dateLabel: string;
   weightKg: number;
   deltaKg: number;
+}
+
+/** Rencana harian hasil konsultasi AI, atau simulasi lokal bila AI tidak dipakai. */
+export interface AiPlan {
+  source: "ai" | "local";
+  /** Penyebab pemakaian simulasi lokal, ditampilkan apa adanya ke pengguna. */
+  sourceNote?: string;
+  summary: string;
+  nutrition: string[];
+  movement: string[];
+  habit: string[];
+  tracking: string[];
+  questions: string[];
+  safetyNotes: string[];
+  adjustments: string[];
+  generatedAt: string;
 }
 
 export interface DeliberationMessage {

@@ -78,11 +78,12 @@ class GeminiClient:
         model: str,
         payload: dict[str, Any],
     ) -> GeminiResponse:
-        url = f"{GEMINI_BASE_URL}/{model}:generateContent?key={self.api_key}"
+        # API key lewat header, bukan query string, agar tidak tercatat di log URL/proxy.
+        url = f"{GEMINI_BASE_URL}/{model}:generateContent"
         request = Request(
             url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
             method="POST",
         )
         try:
