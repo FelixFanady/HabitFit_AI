@@ -76,26 +76,7 @@ export function DeliberationScreen({
         </p>
       </header>
 
-      <div className="no-scrollbar -mx-4 mt-3 overflow-x-auto px-4 pb-2">
-        <div className="flex w-max items-center gap-1.5">
-          {(["nutrition", "medical", "fitness", "behavioral", "progress"] as const).map(
-            (domain) => {
-              const meta = AGENT_META[domain];
-              return (
-                <div
-                  key={domain}
-                  className="flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1"
-                >
-                  <span className={`h-2 w-2 rounded-full ${meta.bgClass}`} />
-                  <span className="text-[11px] font-semibold text-ink">
-                    {meta.fullName}
-                  </span>
-                </div>
-              );
-            }
-          )}
-        </div>
-      </div>
+      
 
       <div className="relative mt-3 flex flex-col gap-3">
         {messages.map((msg, idx) => {

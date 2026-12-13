@@ -36,6 +36,30 @@
   scrollbar-width: none;
 }
 
+@keyframes agent-heartbeat {
+  0%, 100% { transform: scale(1); }
+  10%, 30% { transform: scale(0.9); }
+  20%, 40% { transform: scale(1.1); }
+  50% { transform: scale(1); }
+}
+
+@keyframes agent-orbit-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.agent-heartbeat-node {
+  animation: agent-heartbeat 1.5s ease-in-out infinite;
+}
+
+.agent-orbit-container {
+  animation: agent-orbit-rotate 10s linear infinite;
+}
+
+.agent-orbit-counter-rotate {
+  animation: agent-orbit-rotate 10s linear infinite reverse;
+}
+
 @keyframes agent-orbit-pulse {
   0%,
   100% {

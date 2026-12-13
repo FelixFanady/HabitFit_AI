@@ -138,35 +138,42 @@ export function ProcessingScreen({
     >
       <div className="relative flex flex-col items-center">
         {/* Orbit Diagram Container */}
-        <div className="relative h-[260px] w-[260px]">
-          {/* Central White Circle with Orange Border */}
+        <div className="relative h-[260px] w-[260px] flex items-center justify-center">
+          {/* Rotating Orbit Container */}
+          <div className="agent-orbit-container absolute inset-0">
+            {/* 5 Orbiting Satellite Badges */}
+            {satellites.map((s) => {
+              const rad = (s.angle * Math.PI) / 180;
+              const left = centerCoord + orbitRadius * Math.cos(rad) - badgeRadius;
+              const top = centerCoord + orbitRadius * Math.sin(rad) - badgeRadius;
+
+              return (
+                <div
+                  key={s.id}
+                  aria-label={s.name}
+                  style={{
+                    left: `${left}px`,
+                    top: `${top}px`,
+                  }}
+                  className="absolute"
+                >
+                  {/* Counter-rotate the badge content so icons stay upright */}
+                  <div className="agent-orbit-counter-rotate flex h-12 w-12 items-center justify-center rounded-full border-2 border-white shadow-md ring-2 ring-black/5 overflow-hidden">
+                    <div className={`flex h-full w-full items-center justify-center ${s.bgClass}`}>
+                      {s.icon}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Central Hub with Heartbeat - Put this AFTER orbit container so it is above */}
           <div
-            className="absolute left-1/2 top-1/2 flex h-[152px] w-[152px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#F2683C] bg-white shadow-sm transition-transform duration-700 ease-in-out hover:scale-105"
+            className="agent-heartbeat-node z-10 flex h-[152px] w-[152px] items-center justify-center rounded-full border-2 border-[#F2683C] bg-white shadow-sm"
           >
             <CoordinatorHubIcon />
           </div>
-
-          {/* 5 Orbiting Satellite Badges */}
-          {satellites.map((s, index) => {
-            const rad = (s.angle * Math.PI) / 180;
-            const left = centerCoord + orbitRadius * Math.cos(rad) - badgeRadius;
-            const top = centerCoord + orbitRadius * Math.sin(rad) - badgeRadius;
-
-            return (
-              <div
-                key={s.id}
-                aria-label={s.name}
-                style={{
-                  left: `${left}px`,
-                  top: `${top}px`,
-                  animationDelay: `${index * 150}ms`,
-                }}
-                className={`agent-orbit-node absolute flex h-12 w-12 items-center justify-center rounded-full border-2 border-white shadow-md ring-2 ring-black/5 ${s.bgClass}`}
-              >
-                {s.icon}
-              </div>
-            );
-          })}
         </div>
 
         {/* Text matching reference design: "Lima AI sedang berpikir..." */}
