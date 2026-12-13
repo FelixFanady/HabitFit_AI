@@ -1,13 +1,6 @@
 import { useState } from "react";
-import {
-  Bell,
-  Calendar,
-  Home,
-  TrendingUp,
-  User,
-  Utensils,
-} from "lucide-react";
-import { BrandHeader, InstallPwaBanner } from "../components/ui";
+import { BarChart3, Calendar, Home, User, Utensils } from "lucide-react";
+import { InstallPwaBanner } from "../components/ui";
 import { HomeTab } from "./tabs/HomeTab";
 import { NutritionTab } from "./tabs/NutritionTab";
 import { ProfileTab } from "./tabs/ProfileTab";
@@ -16,13 +9,13 @@ import { ScheduleTab } from "./tabs/ScheduleTab";
 import type { MainTab } from "../types/habitfit";
 import type { useHabitFitStore } from "../hooks/useHabitFitStore";
 
-const TAB_TITLES: Record<MainTab, string> = {
-  beranda: "Beranda",
-  jadwal: "Jadwal",
-  nutrisi: "Nutrisi",
-  progres: "Progres",
-  profil: "Profil",
-};
+const NAV_ITEMS = [
+  { id: "beranda", label: "Beranda", icon: Home },
+  { id: "jadwal", label: "Jadwal", icon: Calendar },
+  { id: "nutrisi", label: "Nutrisi", icon: Utensils },
+  { id: "progres", label: "Progres", icon: BarChart3 },
+  { id: "profil", label: "Profil", icon: User },
+] as const;
 
 export function MainShell({
   store,
@@ -49,41 +42,13 @@ export function MainShell({
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-canvas">
-      <header className="sticky top-0 z-40 border-b border-border bg-canvas px-4 py-3">
-        <div className="flex items-center justify-between">
-          <BrandHeader subtitle={TAB_TITLES[activeTab]} />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Notifikasi"
-              onClick={() =>
-                showToast(
-                  "Medical AI aktif: menu berisiko alergi & maag otomatis disaring."
-                )
-              }
-              className="flex h-9 w-9 items-center justify-center rounded-full text-ink hover:bg-surface"
-            >
-              <Bell className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Profil"
-              onClick={() => setActiveTab("profil")}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-orangeDark text-white"
-            >
-              <User className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
       {toast && (
-        <div className="mx-4 mt-3 rounded-[10px] bg-ink px-3 py-2 text-xs font-medium text-white">
+        <div className="pt-safe fixed left-1/2 top-3 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl bg-ink px-4 py-3 text-xs font-medium text-white shadow-card">
           {toast}
         </div>
       )}
 
-      <main className="flex-1 px-4 pb-24 pt-4">
+      <main className="pt-safe flex-1 px-5 pb-32 pt-6">
         <InstallPwaBanner
           canInstall={canInstallPwa}
           onInstall={onInstallPwa}
@@ -104,6 +69,9 @@ export function MainShell({
             streakDays={store.streakDays}
             onToggleAgenda={store.toggleAgenda}
             onSwitchTab={setActiveTab}
+            onNotify={() =>
+              showToast("Medical AI aktif: menu berisiko alergi & maag otomatis disaring.")
+            }
           />
         )}
 
@@ -111,6 +79,7 @@ export function MainShell({
           <ScheduleTab
             weeklyRoutines={store.weeklyRoutines}
             onAddAgenda={store.addAgenda}
+            onBack={() => setActiveTab("beranda")}
           />
         )}
 
@@ -127,6 +96,7 @@ export function MainShell({
             onAddMeal={store.addMealLog}
             onRemoveMeal={store.removeMealLog}
             onScanPhoto={store.scanFoodPhoto}
+            onOpenProfile={() => setActiveTab("profil")}
           />
         )}
 
@@ -138,7 +108,10 @@ export function MainShell({
             totalWeightDrop={store.totalWeightDrop}
             streakDays={store.streakDays}
             progressEvalNote={store.progressEvalNote}
+            consumedCalories={store.consumedCalories}
+            consumedProtein={store.consumedProtein}
             onSaveWeight={store.addWeightEntry}
+            onBack={() => setActiveTab("beranda")}
           />
         )}
 
@@ -149,21 +122,14 @@ export function MainShell({
             targetProteinG={store.targetProteinG}
             onReplan={onReplan}
             onResetAll={onResetAll}
+            onBack={() => setActiveTab("beranda")}
           />
         )}
       </main>
 
-      <nav className="pb-safe fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 border-t border-border bg-surface">
-        <div className="grid h-16 grid-cols-5">
-          {(
-            [
-              { id: "beranda", label: "Beranda", icon: Home },
-              { id: "jadwal", label: "Jadwal", icon: Calendar },
-              { id: "nutrisi", label: "Nutrisi", icon: Utensils },
-              { id: "progres", label: "Progres", icon: TrendingUp },
-              { id: "profil", label: "Profil", icon: User },
-            ] as const
-          ).map((item) => {
+      <nav className="pb-safe fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 rounded-t-[28px] bg-surface shadow-nav">
+        <div className="grid h-[76px] grid-cols-5 px-2">
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -171,11 +137,17 @@ export function MainShell({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
-                  active ? "font-semibold text-brand-orange" : "text-muted"
+                aria-current={active ? "page" : undefined}
+                className={`flex flex-col items-center justify-center gap-1 text-[12px] transition-colors ${
+                  active ? "font-semibold text-brand-orange" : "text-ink/80"
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <Icon
+                  className="h-[22px] w-[22px]"
+                  strokeWidth={active ? 2.3 : 1.7}
+                  fill={active ? "currentColor" : "none"}
+                  fillOpacity={active ? 0.18 : 0}
+                />
                 <span>{item.label}</span>
               </button>
             );

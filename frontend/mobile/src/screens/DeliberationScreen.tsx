@@ -86,12 +86,12 @@ export function DeliberationScreen({
           return (
             <div key={idx} className="flex items-start gap-2.5">
               <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white ${meta.bgClass}`}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${meta.bgClass}`}
               >
                 <AgentIcon domain={msg.agent} />
               </div>
               <div
-                className={`flex-1 rounded-[14px] border border-border p-3.5 ${
+                className={`flex-1 rounded-[20px] p-3.5 shadow-card ${
                   isMedical
                     ? "bg-brand-redTint"
                     : isCoordinator
@@ -127,7 +127,7 @@ export function DeliberationScreen({
         <button
           type="button"
           onClick={onViewSummary}
-          className="flex h-12 w-full items-center justify-center rounded-[10px] bg-brand-orange text-sm font-bold text-white active:bg-brand-orangeDark"
+          className="flex h-12 w-full items-center justify-center rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
         >
           Lihat kesimpulan
         </button>

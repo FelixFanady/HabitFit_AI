@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Bike, ChevronLeft, ChevronRight, Dumbbell, Plus, X } from "lucide-react";
-import { FlatCard } from "../../components/ui";
+import { Bike, ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Footprints, Plus, X } from "lucide-react";
+import { FlatCard, IconDot, ScreenHeader, SectionTitle } from "../../components/ui";
 import type { AgentDomain, AgendaItem, WeeklyRoutine } from "../../types/habitfit";
 
 const MONTHS = [
@@ -8,12 +8,17 @@ const MONTHS = [
   "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 ];
 
+const inputClass =
+  "h-12 w-full rounded-2xl bg-canvas px-4 text-sm text-ink outline-none ring-1 ring-transparent focus:ring-brand-orange";
+
 export function ScheduleTab({
   weeklyRoutines,
   onAddAgenda,
+  onBack,
 }: {
   weeklyRoutines: WeeklyRoutine[];
   onAddAgenda: (item: Omit<AgendaItem, "id" | "isCompleted">) => void;
+  onBack: () => void;
 }) {
   const [monthIdx, setMonthIdx] = useState(9); // Oktober
   const [year, setYear] = useState(2026);
@@ -60,58 +65,52 @@ export function ScheduleTab({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h1 className="text-[24px] font-bold tracking-tight text-ink">Jadwal</h1>
-          <p className="text-xs text-muted">
-            Pilih tanggal untuk melihat rincian jadwal hari itu.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[10px] bg-brand-orange px-3 text-xs font-semibold text-white active:bg-brand-orangeDark"
-        >
-          <Plus className="h-4 w-4" />
-          Tambah jadwal
-        </button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <ScreenHeader
+        title="Jadwal"
+        onBack={onBack}
+        actionLabel="Tambah jadwal"
+        actionIcon={<Plus className="h-5 w-5" />}
+        onAction={() => setModalOpen(true)}
+      />
 
-      <FlatCard>
+      <FlatCard className="p-5">
         <div className="flex items-center justify-between">
-          <button
-            type="button"
-            aria-label="Bulan sebelumnya"
-            onClick={prevMonth}
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-blueTint text-ink"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="text-base font-bold text-ink">
+          <span className="flex items-center gap-1 text-[16px] font-semibold text-ink">
             {MONTHS[monthIdx]} {year}
+            <ChevronDown className="h-4 w-4 text-muted" />
           </span>
-          <button
-            type="button"
-            aria-label="Bulan berikutnya"
-            onClick={nextMonth}
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-blueTint text-ink"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              aria-label="Bulan sebelumnya"
+              onClick={prevMonth}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-ink"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Bulan berikutnya"
+              onClick={nextMonth}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-ink"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-7 gap-1 text-center">
-          {["SEN", "SEL", "RAB", "KAM", "JUM", "SAB", "MIN"].map((d) => (
-            <span key={d} className="text-[11px] font-semibold text-muted">
+        <div className="mt-5 grid grid-cols-7 gap-1 text-center">
+          {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((d) => (
+            <span key={d} className="text-[12px] text-muted">
               {d}
             </span>
           ))}
         </div>
 
-        <div className="mt-2 grid grid-cols-7 gap-1">
+        <div className="mt-2 grid grid-cols-7 gap-y-1.5">
           {Array.from({ length: leadingBlanks }).map((_, i) => (
-            <div key={`blank-${i}`} className="h-9" />
+            <div key={`blank-${i}`} className="h-11" />
           ))}
           {Array.from({ length: daysInMonth }).map((_, idx) => {
             const day = idx + 1;
@@ -123,88 +122,79 @@ export function ScheduleTab({
                 key={day}
                 type="button"
                 onClick={() => setSelectedDay(day)}
-                className={`flex h-9 flex-col items-center justify-center rounded-lg border transition-colors ${
-                  isSelected
-                    ? "border-brand-orange bg-brand-orangeTint"
-                    : "border-transparent bg-surface hover:bg-canvas"
-                }`}
+                className="flex h-11 flex-col items-center justify-center"
               >
                 <span
-                  className={`text-[11px] leading-none ${
-                    isSelected ? "font-bold text-brand-orange" : "font-medium text-ink"
+                  className={`flex h-9 w-9 items-center justify-center rounded-full text-[13px] tabular-nums transition-colors ${
+                    isSelected
+                      ? "bg-brand-orange font-semibold text-white"
+                      : "font-medium text-ink hover:bg-canvas"
                   }`}
                 >
                   {day}
                 </span>
-                <div className="mt-1 flex h-1.5 items-center gap-0.5">
-                  {allDone ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-green" />
-                  ) : hasWorkout ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-blue" />
-                  ) : null}
-                </div>
+                <span
+                  className={`mt-0.5 h-1 w-1 rounded-full ${
+                    allDone ? "bg-brand-green" : hasWorkout ? "bg-brand-blue" : "bg-transparent"
+                  }`}
+                />
               </button>
             );
           })}
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border pt-3 text-[10px] text-muted">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-blue" />
-            Ada latihan
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-green" />
-            Semua selesai
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-orange" />
-            Dipilih / sebagian
-          </span>
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border pt-4 text-[12px] text-muted">
+          <Legend color="bg-brand-blue" label="Ada latihan" />
+          <Legend color="bg-brand-green" label="Semua selesai" />
+          <Legend color="bg-brand-orange" label="Dipilih" />
         </div>
       </FlatCard>
 
-      <FlatCard>
-        <div className="flex items-center justify-between pb-2">
-          <span className="text-sm font-bold text-ink">Latihan rutin tiap minggu</span>
-          <span className="text-[11px] font-semibold text-brand-orange">
-            {weeklyRoutines.length} Jadwal
-          </span>
-        </div>
-        <div className="flex flex-col gap-2">
+      <section className="flex flex-col gap-3">
+        <SectionTitle title={`Latihan Rutin (${weeklyRoutines.length})`} />
+        <div className="flex flex-col gap-2.5">
           {weeklyRoutines.map((r) => (
             <div
               key={r.id}
-              className="flex items-center gap-3 rounded-[10px] bg-brand-blueTint p-2.5"
+              className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
             >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-brand-blue">
+              <IconDot className="h-11 w-11 bg-brand-orangeTint text-brand-orange">
                 {r.icon === "bike" ? (
                   <Bike className="h-5 w-5" />
+                ) : r.icon === "run" ? (
+                  <Footprints className="h-5 w-5" />
                 ) : (
                   <Dumbbell className="h-5 w-5" />
                 )}
-              </div>
+              </IconDot>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-ink">{r.title}</p>
-                <p className="truncate text-xs text-muted">
-                  {r.dayOfWeek} · {r.timeLabel} · {r.durationMinutes} menit
+                <p className="truncate text-[15px] font-medium text-ink">{r.title}</p>
+                <p className="truncate text-[13px] text-muted">
+                  {r.dayOfWeek} · {r.timeLabel}
                 </p>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+              <div className="text-right">
+                <p className="text-[12px] text-muted">Durasi</p>
+                <p className="text-[15px] font-semibold text-ink">{r.durationMinutes} mnt</p>
+              </div>
             </div>
           ))}
         </div>
-      </FlatCard>
+      </section>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
-          <div className="w-full max-w-sm rounded-[14px] border border-border bg-surface p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-bold text-ink">Tambah jadwal</h3>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4">
+          <div className="pb-safe w-full max-w-md rounded-t-[28px] bg-surface p-5 sm:max-w-sm sm:rounded-[28px]">
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border sm:hidden" />
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-[17px] font-semibold text-ink">
+                Tambah jadwal · {selectedDay} {MONTHS[monthIdx]}
+              </h3>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setModalOpen(false)}
-                className="text-muted hover:text-ink"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-muted hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -215,36 +205,36 @@ export function ScheduleTab({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Contoh: Jalan santai sore"
-                className="h-11 w-full rounded-[10px] border border-border px-3 text-sm outline-none focus:border-brand-orange"
+                className={inputClass}
               />
               <input
                 type="text"
                 value={timeLabel}
                 onChange={(e) => setTimeLabel(e.target.value)}
                 placeholder="Jam (07.00)"
-                className="h-11 w-full rounded-[10px] border border-border px-3 text-sm outline-none focus:border-brand-orange"
+                className={inputClass}
               />
               <select
                 value={agent}
                 onChange={(e) => setAgent(e.target.value as AgentDomain)}
-                className="h-11 w-full rounded-[10px] border border-border bg-surface px-3 text-sm outline-none focus:border-brand-orange"
+                className={inputClass}
               >
                 <option value="fitness">Fitness AI</option>
                 <option value="nutrition">Nutrition AI</option>
                 <option value="medical">Medical AI</option>
                 <option value="behavioral">Behavioral AI</option>
               </select>
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="grid grid-cols-2 gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="h-11 rounded-[10px] border border-border text-sm font-semibold text-ink"
+                  className="h-12 rounded-full bg-canvas text-sm font-semibold text-ink"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="h-11 rounded-[10px] bg-brand-orange text-sm font-bold text-white"
+                  className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white"
                 >
                   Simpan
                 </button>
@@ -254,5 +244,14 @@ export function ScheduleTab({
         </div>
       )}
     </div>
+  );
+}
+
+function Legend({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className={`h-1.5 w-1.5 rounded-full ${color}`} />
+      {label}
+    </span>
   );
 }

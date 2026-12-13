@@ -46,7 +46,7 @@ export function RegisterScreen({
         <span className="text-[11px] font-bold uppercase tracking-widest text-brand-orange">
           DAFTAR AKUN
         </span>
-        <h1 className="mt-1 text-[24px] font-bold leading-8 tracking-tight text-ink">
+        <h1 className="mt-1 text-[26px] font-semibold leading-8 tracking-tight text-ink">
           Mulai hidup lebih sehat
         </h1>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
@@ -67,7 +67,7 @@ export function RegisterScreen({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Nirel"
-              className="mt-1.5 h-12 w-full rounded-[10px] border border-border bg-surface px-4 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
+              className="mt-1.5 h-12 w-full rounded-2xl border border-transparent bg-canvas px-4 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
             />
           </div>
 
@@ -81,7 +81,7 @@ export function RegisterScreen({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="nirel@contoh.id"
-              className="mt-1.5 h-12 w-full rounded-[10px] border border-border bg-surface px-4 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
+              className="mt-1.5 h-12 w-full rounded-2xl border border-transparent bg-canvas px-4 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
             />
           </div>
 
@@ -96,7 +96,7 @@ export function RegisterScreen({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="h-12 w-full rounded-[10px] border border-border bg-surface pl-4 pr-11 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
+                className="h-12 w-full rounded-2xl border border-transparent bg-canvas pl-4 pr-11 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
               />
               <button
                 type="button"
@@ -119,7 +119,7 @@ export function RegisterScreen({
           <button
             type="submit"
             disabled={submitting}
-            className="mt-1 flex h-12 w-full items-center justify-center rounded-[10px] bg-brand-orange text-sm font-bold text-white transition-colors active:bg-brand-orangeDark disabled:opacity-60"
+            className="mt-1 flex h-12 w-full items-center justify-center rounded-full bg-brand-orange text-sm font-semibold text-white transition-colors active:bg-brand-orangeDark disabled:opacity-60"
           >
             {submitting ? "Memproses..." : "Buat akun"}
           </button>
@@ -130,7 +130,7 @@ export function RegisterScreen({
         <button
           type="button"
           onClick={handleSample}
-          className="flex h-12 w-full items-center justify-center rounded-[10px] border border-border bg-surface text-sm font-semibold text-ink transition-colors active:bg-canvas"
+          className="flex h-12 w-full items-center justify-center rounded-full bg-surface text-sm font-semibold shadow-card text-ink transition-colors active:bg-canvas"
         >
           Coba dengan data contoh
         </button>

@@ -38,12 +38,12 @@ export function PlanSummaryScreen({
         <span className="text-[11px] font-bold uppercase tracking-wider text-brand-orange">
           KESIMPULAN
         </span>
-        <h1 className="mt-1 text-[24px] font-bold tracking-tight text-ink">
+        <h1 className="mt-1 text-[26px] font-semibold tracking-tight text-ink">
           Rencanamu sudah siap
         </h1>
       </div>
 
-      <div className="w-full rounded-[14px] bg-brand-blue p-4 text-white">
+      <div className="w-full rounded-[24px] bg-gradient-to-br from-ink via-[#1d3358] to-brand-blue p-5 text-white">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#ADC7FF]">
             TARGET HARIAN
@@ -111,7 +111,7 @@ export function PlanSummaryScreen({
           </div>
           <AgentPill agent="medical" customLabel="MEDICAL AI" />
         </div>
-        <div className="mt-3 flex items-start gap-3 rounded-[10px] bg-brand-blueTint p-3">
+        <div className="mt-3 flex items-start gap-3 rounded-2xl bg-brand-blueTint p-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-redTint text-brand-red">
             <Shield className="h-4 w-4" />
           </div>
@@ -131,14 +131,14 @@ export function PlanSummaryScreen({
         <button
           type="button"
           onClick={onEditData}
-          className="h-12 rounded-[10px] border border-border bg-surface text-sm font-semibold text-ink active:bg-canvas"
+          className="h-12 rounded-full bg-surface text-sm font-semibold shadow-card text-ink active:bg-canvas"
         >
           Ubah data
         </button>
         <button
           type="button"
           onClick={onStartJourney}
-          className="h-12 rounded-[10px] bg-brand-orange text-sm font-bold text-white active:bg-brand-orangeDark"
+          className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
         >
           Mulai perjalanan
         </button>
@@ -163,7 +163,7 @@ function ConsensusRow({
   return (
     <div className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
       <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] ${iconBg}`}
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}
       >
         {icon}
       </div>

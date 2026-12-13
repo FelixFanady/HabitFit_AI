@@ -233,8 +233,8 @@ export function OnboardingScreen({
                     onClick={() =>
                       onChangeProfile((p) => ({ ...p, activityLevel: act.id }))
                     }
-                    className={`flex items-center justify-between rounded-[14px] border bg-surface p-3.5 text-left transition-colors ${
-                      selected ? "border-2 border-brand-orange" : "border-border"
+                    className={`flex items-center justify-between rounded-[22px] border bg-surface shadow-card p-3.5 text-left transition-colors ${
+                      selected ? "border-brand-orange ring-1 ring-brand-orange" : "border-transparent"
                     }`}
                   >
                     <div>
@@ -268,7 +268,7 @@ export function OnboardingScreen({
                 onChange={(e) =>
                   onChangeProfile((p) => ({ ...p, wakeTime: e.target.value }))
                 }
-                className="mt-1.5 h-11 w-full rounded-[10px] border border-border bg-surface px-3 text-sm font-semibold text-ink outline-none focus:border-brand-orange"
+                className="mt-1.5 h-11 w-full rounded-2xl border border-transparent bg-surface shadow-card px-3 text-sm font-semibold text-ink outline-none focus:border-brand-orange"
               />
             </div>
 
@@ -340,8 +340,8 @@ export function OnboardingScreen({
                   key={g.id}
                   type="button"
                   onClick={() => onChangeProfile((p) => ({ ...p, goal: g.id }))}
-                  className={`flex items-center justify-between rounded-[14px] border bg-surface p-3.5 text-left ${
-                    selected ? "border-2 border-brand-orange" : "border-border"
+                  className={`flex items-center justify-between rounded-[22px] border bg-surface shadow-card p-3.5 text-left ${
+                    selected ? "border-brand-orange ring-1 ring-brand-orange" : "border-transparent"
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -384,7 +384,7 @@ export function OnboardingScreen({
                     targetWeightKg: Number(e.target.value) || 60,
                   }))
                 }
-                className="h-12 w-full rounded-[10px] border border-border bg-surface pl-4 pr-12 text-base font-semibold text-ink outline-none focus:border-brand-orange"
+                className="h-12 w-full rounded-2xl border border-transparent bg-surface shadow-card pl-4 pr-12 text-base font-semibold text-ink outline-none focus:border-brand-orange"
               />
               <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">
                 kg
@@ -407,7 +407,7 @@ export function OnboardingScreen({
           <button
             type="button"
             onClick={() => setStep((s) => s - 1)}
-            className="flex h-12 flex-1 items-center justify-center gap-1 rounded-[10px] border border-border bg-surface text-sm font-semibold text-ink active:bg-canvas"
+            className="flex h-12 flex-1 items-center justify-center gap-1 rounded-full bg-surface text-sm font-semibold shadow-card text-ink active:bg-canvas"
           >
             <ChevronLeft className="h-4 w-4" />
             Kembali
@@ -416,7 +416,7 @@ export function OnboardingScreen({
         <button
           type="button"
           onClick={() => (step < 4 ? setStep((s) => s + 1) : onComplete())}
-          className="flex h-12 flex-[2] items-center justify-center gap-1.5 rounded-[10px] bg-brand-orange text-sm font-bold text-white active:bg-brand-orangeDark"
+          className="flex h-12 flex-[2] items-center justify-center gap-1.5 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
         >
           <span>{step === 4 ? "Susun rencanaku" : "Lanjut"}</span>
           <ArrowForwardIcon className="h-4 w-4" />
@@ -445,7 +445,7 @@ function MetricBox({
           type="number"
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="h-12 w-full rounded-[10px] border border-border bg-surface pl-3 pr-9 text-sm font-semibold text-ink outline-none focus:border-brand-orange"
+          className="h-12 w-full rounded-2xl border border-transparent bg-surface shadow-card pl-3 pr-9 text-sm font-semibold text-ink outline-none focus:border-brand-orange"
         />
         <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-muted">
           {unit}

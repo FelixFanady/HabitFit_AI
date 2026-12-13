@@ -1,7 +1,30 @@
 import { useState } from "react";
-import { BadgeCheck, Flame, History, Scale, TrendingDown, TrendingUp } from "lucide-react";
-import { FlatCard, WeightChartSvg } from "../../components/ui";
+import {
+  BadgeCheck,
+  Beef,
+  Flame,
+  Footprints,
+  History,
+  MoreHorizontal,
+  Scale,
+  Target,
+  TrendingDown,
+  Zap,
+} from "lucide-react";
+import {
+  DateStrip,
+  FlatCard,
+  IconDot,
+  ProgressRing,
+  ScreenHeader,
+  SectionTitle,
+  StatTile,
+  WeightChartSvg,
+} from "../../components/ui";
+import { computeBmi } from "../../lib/api";
 import type { UserProfile, WeightEntry } from "../../types/habitfit";
+
+const fmt = (n: number) => n.toFixed(1).replace(".", ",");
 
 export function ProgressTab({
   profile,
@@ -10,7 +33,10 @@ export function ProgressTab({
   totalWeightDrop,
   streakDays,
   progressEvalNote,
+  consumedCalories,
+  consumedProtein,
   onSaveWeight,
+  onBack,
 }: {
   profile: UserProfile;
   weightHistory: WeightEntry[];
@@ -18,16 +44,22 @@ export function ProgressTab({
   totalWeightDrop: number;
   streakDays: number;
   progressEvalNote: string;
+  consumedCalories: number;
+  consumedProtein: number;
   onSaveWeight: (w: number) => void;
+  onBack: () => void;
 }) {
+  const [selectedDate, setSelectedDate] = useState(new Date());
   const [weightInput, setWeightInput] = useState(latestWeight.toFixed(1));
   const [savedNotice, setSavedNotice] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
 
   const startW = weightHistory.length > 0 ? weightHistory[0].weightKg : profile.weightKg;
   const targetW = profile.targetWeightKg;
   const totalGoalDiff = Math.abs(startW - targetW);
   const achieved = Math.min(totalGoalDiff, Math.max(0, startW - latestWeight));
   const goalPct = totalGoalDiff > 0 ? Math.round((achieved / totalGoalDiff) * 100) : 0;
+  const bmi = computeBmi(profile);
 
   const handleSave = () => {
     const parsed = Number(weightInput.replace(",", "."));
@@ -38,53 +70,126 @@ export function ProgressTab({
     }
   };
 
+  const history = [...weightHistory].reverse().slice(0, showAllHistory ? undefined : 4);
+
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <div className="flex items-center justify-between">
-          <h1 className="text-[24px] font-bold tracking-tight text-ink">Progres</h1>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-blueTint px-2.5 py-1 text-[11px] font-semibold text-ink">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-orange" />
-            Siklus Aktif
-          </span>
+    <div className="flex flex-col gap-6">
+      <ScreenHeader
+        title="Progres"
+        onBack={onBack}
+        actionLabel="Tampilkan semua riwayat"
+        actionIcon={<MoreHorizontal className="h-5 w-5" />}
+        onAction={() => setShowAllHistory((v) => !v)}
+      />
+
+      <DateStrip selected={selectedDate} onSelect={setSelectedDate} />
+
+      {/* Ringkasan utama */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[17px] text-ink">Berat Saat Ini</p>
+          <p className="mt-1 tabular-nums text-[38px] font-semibold leading-none tracking-tight text-ink">
+            {fmt(latestWeight)} Kg
+          </p>
+          <div className="mt-4 flex flex-col gap-2.5 text-[14px] text-ink/80">
+            <span className="flex items-center gap-2">
+              <Target className="h-[18px] w-[18px] text-brand-blue" />
+              Target {Math.round(targetW)} kg
+            </span>
+            <span className="flex items-center gap-2">
+              <Flame className="h-[18px] w-[18px] text-brand-orange" />
+              Runtun {streakDays} hari
+            </span>
+          </div>
         </div>
-        <p className="text-xs text-muted">Dievaluasi Progress AI setiap 2 minggu.</p>
+        <ProgressRing percent={goalPct} label="Tercapai" size={152} />
       </div>
 
-      <FlatCard>
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-blueTint text-brand-blue">
-              <TrendingUp className="h-4 w-4" />
-            </div>
-            <span className="text-sm font-bold text-ink">Tren berat badan</span>
+      {/* Tiga chip */}
+      <div className="grid grid-cols-[1fr_1.55fr_1fr] gap-2">
+        <Chip value={`${Math.round(startW)} Kg`} label="Berat awal" />
+        <div className="flex items-center gap-2.5 rounded-[18px] bg-surface px-3 py-3 shadow-card">
+          <IconDot className="h-8 w-8 bg-brand-blueTint text-brand-blue">
+            <TrendingDown className="h-4 w-4" />
+          </IconDot>
+          <div className="min-w-0">
+            <p className="tabular-nums text-[16px] font-semibold text-ink">
+              {fmt(Math.abs(totalWeightDrop))} Kg
+            </p>
+            <p className="truncate text-[12px] text-muted">Total turun</p>
           </div>
-          <span className="rounded-full bg-brand-orangeTint px-2.5 py-0.5 text-[11px] font-semibold text-brand-orangeDark">
-            {weightHistory.length} catatan
-          </span>
         </div>
+        <Chip value={`${Math.round(targetW)} Kg`} label="Target" />
+      </div>
 
+      {/* Statistik */}
+      <section className="flex flex-col gap-3">
+        <SectionTitle
+          title="Statistik"
+          actionLabel={showAllHistory ? "Ringkas" : "Lihat semua"}
+          onAction={() => setShowAllHistory((v) => !v)}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <StatTile
+            label="Kalori"
+            value={consumedCalories.toLocaleString("id-ID")}
+            unit="kkal"
+            icon={<Flame className="h-3.5 w-3.5" />}
+            iconClass="bg-brand-orangeTint text-brand-orange"
+          />
+          <StatTile
+            label="Protein"
+            value={String(Math.round(consumedProtein))}
+            unit="g"
+            icon={<Beef className="h-3.5 w-3.5" />}
+            iconClass="bg-brand-redTint text-brand-red"
+          />
+          <StatTile
+            label="BMI"
+            value={fmt(bmi.value)}
+            unit={bmi.category}
+            icon={<Scale className="h-3.5 w-3.5" />}
+            iconClass="bg-brand-blueTint text-brand-blue"
+          />
+          <StatTile
+            label="Konsistensi"
+            value={String(streakDays)}
+            unit="hari"
+            icon={<Zap className="h-3.5 w-3.5" />}
+            iconClass="bg-brand-greenTint text-brand-green"
+          />
+        </div>
+      </section>
+
+      {/* Grafik tren */}
+      <FlatCard className="p-5">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[16px] font-semibold text-ink">Tren berat badan</span>
+          <span className="text-[13px] text-muted">{weightHistory.length} catatan</span>
+        </div>
         <WeightChartSvg entries={weightHistory} targetWeight={targetW} />
 
-        <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[10px] bg-brand-blueTint p-2.5">
+        <div className="mt-4 flex items-center justify-between gap-2 rounded-full bg-canvas p-1.5 pl-4">
+          <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
+            <Footprints className="h-4 w-4 text-brand-orange" />
+            Berat hari ini
+          </span>
           <div className="flex items-center gap-1.5">
-            <Scale className="h-4 w-4 text-brand-orangeDark" />
-            <span className="text-xs font-semibold text-ink">Berat hari ini</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="flex items-center rounded-lg border border-border bg-surface px-2 py-1">
+            <div className="flex items-center rounded-full bg-surface px-3 py-1.5">
               <input
                 type="text"
+                inputMode="decimal"
+                aria-label="Berat hari ini (kg)"
                 value={weightInput}
                 onChange={(e) => setWeightInput(e.target.value)}
-                className="w-12 bg-transparent text-right text-xs font-bold text-ink outline-none"
+                className="w-12 bg-transparent text-right text-[13px] font-semibold text-ink outline-none"
               />
-              <span className="ml-1 text-[10px] text-muted">kg</span>
+              <span className="ml-1 text-[11px] text-muted">kg</span>
             </div>
             <button
               type="button"
               onClick={handleSave}
-              className="h-8 rounded-lg bg-brand-orange px-3 text-xs font-semibold text-white active:bg-brand-orangeDark"
+              className="h-9 rounded-full bg-brand-orange px-4 text-[13px] font-semibold text-white active:bg-brand-orangeDark"
             >
               {savedNotice ? "Tersimpan" : "Simpan"}
             </button>
@@ -92,100 +197,57 @@ export function ProgressTab({
         </div>
       </FlatCard>
 
-      <div className="grid grid-cols-2 gap-3">
-        <FlatCard>
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] text-muted">Total penurunan</span>
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-orangeTint text-brand-orangeDark">
-              <TrendingDown className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <p className="mt-2 tabular-nums text-[22px] font-bold text-brand-orangeDark">
-            {totalWeightDrop.toFixed(1).replace(".", ",")} kg
-          </p>
-          <span className="text-[11px] text-muted">sejak awal</span>
-        </FlatCard>
-
-        <FlatCard>
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] text-muted">Konsistensi</span>
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-blueTint text-brand-blue">
-              <Flame className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <p className="mt-2 tabular-nums text-[22px] font-bold text-brand-blue">
-            {streakDays} hari
-          </p>
-          <span className="text-[11px] text-muted">aktif beruntun</span>
-        </FlatCard>
+      {/* Evaluasi Progress AI */}
+      <div className="rounded-[24px] bg-ink p-5 text-white">
+        <div className="flex items-center justify-between">
+          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold">
+            Progress AI · Evaluasi 2 minggu
+          </span>
+          <BadgeCheck className="h-5 w-5 text-brand-orange" />
+        </div>
+        <p className="mt-3 text-[13px] leading-relaxed text-white/85">{progressEvalNote}</p>
       </div>
 
-      <FlatCard>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-semibold text-ink">Menuju target</span>
-          <span className="text-xs font-bold text-brand-blue">
-            {Math.round(startW)} → {Math.round(targetW)} kg
-          </span>
-        </div>
-        <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-brand-blueTint">
-          <div
-            className="h-full rounded-full bg-brand-orange transition-all"
-            style={{ width: `${goalPct}%` }}
-          />
-        </div>
-        <div className="mt-2 flex items-center justify-between text-[11px]">
-          <span className="font-semibold text-brand-orangeDark">
-            {goalPct}% tercapai
-          </span>
-          <span className="text-muted">estimasi awal 20 minggu</span>
-        </div>
-      </FlatCard>
-
-      <FlatCard className="bg-brand-blueTint">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-blue">
-              Progress AI
-            </span>
-            <span className="text-[11px] font-semibold text-ink">
-              Evaluasi Berkala
-            </span>
-          </div>
-          <BadgeCheck className="h-4 w-4 text-brand-blue" />
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-ink">{progressEvalNote}</p>
-      </FlatCard>
-
-      <FlatCard>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-sm font-bold text-ink">Riwayat</span>
-          <span className="text-[11px] font-medium text-brand-blue">Bulan Ini</span>
-        </div>
-        <div className="divide-y divide-border">
-          {[...weightHistory]
-            .reverse()
-            .slice(0, 4)
-            .map((entry, idx) => (
-              <div key={idx} className="flex items-center justify-between py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-blueTint text-brand-blue">
-                    <History className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-ink">
-                      {entry.weightKg.toFixed(1).replace(".", ",")} kg
-                    </p>
-                    <p className="text-xs text-muted">{entry.dateLabel}</p>
-                  </div>
-                </div>
-                <span className="text-xs font-semibold text-brand-orangeDark">
-                  {entry.deltaKg >= 0 ? "+" : ""}
-                  {entry.deltaKg.toFixed(1).replace(".", ",")} kg
-                </span>
+      {/* Riwayat */}
+      <section className="flex flex-col gap-3">
+        <SectionTitle title="Riwayat" />
+        <div className="flex flex-col gap-2.5">
+          {history.map((entry, idx) => (
+            <div
+              key={idx}
+              className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
+            >
+              <IconDot className="h-10 w-10 bg-brand-blueTint text-brand-blue">
+                <History className="h-[18px] w-[18px]" />
+              </IconDot>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-medium text-ink">{fmt(entry.weightKg)} kg</p>
+                <p className="text-[13px] text-muted">{entry.dateLabel}</p>
               </div>
-            ))}
+              <div className="text-right">
+                <p className="text-[12px] text-muted">Perubahan</p>
+                <p
+                  className={`text-[15px] font-semibold ${
+                    entry.deltaKg <= 0 ? "text-brand-green" : "text-brand-orangeDark"
+                  }`}
+                >
+                  {entry.deltaKg >= 0 ? "+" : ""}
+                  {fmt(entry.deltaKg)} kg
+                </p>
+              </div>
+            </div>
+          ))}
         </div>
-      </FlatCard>
+      </section>
+    </div>
+  );
+}
+
+function Chip({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="rounded-[18px] bg-surface px-3 py-3 shadow-card">
+      <p className="tabular-nums text-[16px] font-semibold text-ink">{value}</p>
+      <p className="truncate text-[12px] text-muted">{label}</p>
     </div>
   );
 }
