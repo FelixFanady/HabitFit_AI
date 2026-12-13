@@ -8,6 +8,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { AgentPill, FlatCard, MedicalDisclaimer } from "../components/ui";
+import { clipText, keyPhrase, planKeyword, summarizeAdjustments } from "../lib/health";
 import type { AiPlan, UserProfile } from "../types/habitfit";
 
 export function PlanSummaryScreen({
@@ -29,13 +30,21 @@ export function PlanSummaryScreen({
   onEditData: () => void;
   onStartJourney: () => void;
 }) {
+  const shownAllergies = profile.foodAllergies.slice(0, 3).map((a) => a.toLowerCase());
+  const extraAllergies = profile.foodAllergies.length - shownAllergies.length;
   const allergiesLabel =
     profile.foodAllergies.length === 0
-      ? "Tidak ada alergi tercatat"
-      : `Bebas ${profile.foodAllergies.join(" dan ").toLowerCase()}`;
+      ? "Tanpa alergi tercatat"
+      : `Bebas ${shownAllergies.join(", ")}${extraAllergies > 0 ? ` +${extraAllergies}` : ""}`;
+  // Penjelasan koreksi dipadatkan menjadi beberapa kata.
+  const adjustmentKeywords = aiPlan?.adjustments.length
+    ? summarizeAdjustments(aiPlan.adjustments)
+    : medicalAdjustmentDetail
+      ? keyPhrase(medicalAdjustmentDetail, 8)
+      : "";
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 py-5">
+    <div className="mx-auto screen-pad flex min-h-dvh w-full max-w-md flex-col gap-4 pb-0">
       <div>
         <span className="text-[11px] font-bold uppercase tracking-wider text-brand-orange">
           KESIMPULAN
@@ -61,7 +70,7 @@ export function PlanSummaryScreen({
         <p className="mt-2 text-xs leading-relaxed text-brand-blueTint">
           {aiPlan?.source === "ai"
             ? `Hasil konsultasi lima agen dan Coordinator untuk ${profile.displayName}.`
-            : `Estimasi simulasi lokal untuk ${profile.displayName}${aiPlan?.sourceNote ? ` (${aiPlan.sourceNote})` : ""}. Bukan hasil AI.`}
+            : `Estimasi simulasi lokal untuk ${profile.displayName}. Bukan hasil AI.`}
         </p>
       </div>
 
@@ -71,40 +80,36 @@ export function PlanSummaryScreen({
             icon={<Utensils className="h-5 w-5 text-brand-green" />}
             iconBg="bg-brand-greenTint"
             agent="NUTRITION AI"
-            title={`${targetCalories} kkal per hari`}
-            subtitle={`Protein ${Math.round(targetProteinG)} g`}
+            title={`${targetCalories} kkal · ${Math.round(targetProteinG)} g protein`}
+            subtitle={(aiPlan && planKeyword(aiPlan, "nutrition")) || "Makan seimbang"}
           />
           <ConsensusRow
             icon={<ShieldCheck className="h-5 w-5 text-brand-red" />}
             iconBg="bg-brand-redTint"
             agent="MEDICAL AI"
             title={allergiesLabel}
-            subtitle={aiPlan?.safetyNotes[0] ?? "Menu disaring sesuai alergi dan kondisimu"}
+            subtitle={(aiPlan && planKeyword(aiPlan, "safety")) || "Menu disaring profil"}
           />
           <ConsensusRow
             icon={<Dumbbell className="h-5 w-5 text-brand-blue" />}
             iconBg="bg-brand-blueTint"
             agent="FITNESS AI"
-            title={aiPlan?.movement[0] ?? "Belum ada saran aktivitas"}
-            subtitle={aiPlan?.movement[1] ?? "Aktivitas hari ini"}
+            title={(aiPlan && planKeyword(aiPlan, "movement")) || "Belum ada saran"}
+            subtitle="Aktivitas hari ini"
           />
           <ConsensusRow
             icon={<Clock className="h-5 w-5 text-brand-orange" />}
             iconBg="bg-brand-orangeTint"
             agent="BEHAVIORAL AI"
-            title={aiPlan?.habit[0] ?? "Belum ada saran kebiasaan"}
-            subtitle={aiPlan?.habit[1] ?? "Kebiasaan hari ini"}
+            title={(aiPlan && planKeyword(aiPlan, "habit")) || "Belum ada saran"}
+            subtitle="Kebiasaan hari ini"
           />
           <ConsensusRow
             icon={<Target className="h-5 w-5 text-muted" />}
             iconBg="bg-canvas"
             agent="PROGRESS AI"
             title={`Target ${Math.round(profile.targetWeightKg)} kg`}
-            subtitle={
-              aiPlan && aiPlan.tracking.length > 0
-                ? aiPlan.tracking.slice(0, 2).join(" · ")
-                : "Catat berat badan secara berkala"
-            }
+            subtitle={(aiPlan && planKeyword(aiPlan, "progress")) || "Timbang berkala"}
           />
         </div>
       </FlatCard>
@@ -125,8 +130,8 @@ export function PlanSummaryScreen({
           </div>
           <div>
             <p className="text-xs font-semibold text-ink">{medicalAdjustmentNote}</p>
-            {medicalAdjustmentDetail && (
-              <p className="mt-0.5 text-[11px] leading-snug text-muted">{medicalAdjustmentDetail}</p>
+            {adjustmentKeywords && (
+              <p className="mt-0.5 text-[11px] leading-snug text-muted">{adjustmentKeywords}</p>
             )}
           </div>
         </div>
@@ -134,18 +139,18 @@ export function PlanSummaryScreen({
 
       <MedicalDisclaimer />
 
-      <div className="grid grid-cols-2 gap-3 pt-1">
+      <div className="sticky bottom-0 -mx-4 mt-auto grid grid-cols-2 gap-3 bg-canvas/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <button
           type="button"
           onClick={onEditData}
-          className="h-12 rounded-full bg-surface text-sm font-semibold shadow-card text-ink active:bg-canvas"
+          className="h-14 rounded-full bg-surface text-[15px] font-semibold shadow-card text-ink active:bg-canvas"
         >
           Ubah data
         </button>
         <button
           type="button"
           onClick={onStartJourney}
-          className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
+          className="h-14 rounded-full bg-brand-orange text-[15px] font-semibold text-white active:bg-brand-orangeDark"
         >
           Mulai perjalanan
         </button>
@@ -168,7 +173,7 @@ function ConsensusRow({
   subtitle: string;
 }) {
   return (
-    <div className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+    <div data-row className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
       <div
         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${iconBg}`}
       >
@@ -178,8 +183,8 @@ function ConsensusRow({
         <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
           {agent}
         </span>
-        <p className="truncate text-sm font-semibold text-ink">{title}</p>
-        <p className="truncate text-xs text-muted">{subtitle}</p>
+        <p className="break-words text-sm font-semibold leading-snug text-ink">{clipText(title)}</p>
+        <p className="break-words text-xs leading-snug text-muted">{clipText(subtitle)}</p>
       </div>
     </div>
   );

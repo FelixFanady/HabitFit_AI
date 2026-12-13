@@ -45,6 +45,8 @@ class Settings:
     rate_limit_vision_per_minute: int = 10
     rate_limit_admin_per_minute: int = 30
     max_image_bytes: int = 5 * 1024 * 1024
+    rate_limit_auth_per_minute: int = 10
+    db_path: str = ""
 
     @property
     def gemini_configured(self) -> bool:
@@ -70,14 +72,6 @@ class Settings:
         return not _is_placeholder(self.supabase_url) and not _is_placeholder(
             self.supabase_service_role_key
         )
-
-    @property
-    def auth_required(self) -> bool:
-        """Endpoint AI mewajibkan JWT Supabase begitu Supabase terhubung.
-
-        Tanpa Supabase (mode lokal/demo) endpoint tetap terbuka tetapi dibatasi rate limit.
-        """
-        return self.supabase_configured
 
     @property
     def admin_enabled(self) -> bool:
@@ -109,4 +103,6 @@ def get_settings() -> Settings:
         rate_limit_vision_per_minute=_int_env("HABITFIT_RATE_LIMIT_VISION_PER_MIN", 10),
         rate_limit_admin_per_minute=_int_env("HABITFIT_RATE_LIMIT_ADMIN_PER_MIN", 30),
         max_image_bytes=_int_env("HABITFIT_MAX_IMAGE_BYTES", 5 * 1024 * 1024, minimum=1024),
+        rate_limit_auth_per_minute=_int_env("HABITFIT_RATE_LIMIT_AUTH_PER_MIN", 10),
+        db_path=os.getenv("HABITFIT_DB_PATH", "").strip() or str(project_root / "data" / "habitfit.db"),
     )

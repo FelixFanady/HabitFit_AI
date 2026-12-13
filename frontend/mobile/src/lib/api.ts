@@ -71,7 +71,7 @@ export function describeApiError(kind: ApiErrorKind): string {
     case "network":
       return "Server tidak terjangkau (periksa koneksi atau backend)";
     case "unauthorized":
-      return "Sesi belum masuk atau sudah berakhir";
+      return "Sesi berakhir. Masuk lagi";
     case "forbidden":
       return "Izin pengolahan data kesehatan belum diberikan";
     case "rate_limited":

@@ -6,7 +6,6 @@ import { OnboardingScreen } from "./screens/OnboardingScreen";
 import { PlanSummaryScreen } from "./screens/PlanSummaryScreen";
 import { ProcessingScreen } from "./screens/ProcessingScreen";
 import { RegisterScreen } from "./screens/RegisterScreen";
-import { isSupabaseConfigured } from "./lib/supabase";
 import type { AppStage } from "./types/habitfit";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -16,23 +15,17 @@ interface BeforeInstallPromptEvent extends Event {
 
 export default function App() {
   const store = useHabitFitStore();
-  const [stage, setStage] = useState<AppStage | null>(null);
+  // Sesi tersimpan: refresh langsung ke aplikasi. Tanpa sesi: layar daftar/masuk.
+  const [stage, setStage] = useState<AppStage>(() =>
+    store.session ? (store.onboarded ? "main" : "onboarding") : "register"
+  );
+
+  // Sesi berakhir atau pengguna keluar: kembali ke layar daftar/masuk.
+  useEffect(() => {
+    if (!store.session && stage !== "register") setStage("register");
+  }, [store.session, stage]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
-
-  // Tentukan layar awal setelah status sesi diketahui, supaya refresh tidak kembali ke pendaftaran.
-  useEffect(() => {
-    if (stage !== null || !store.authReady) return;
-    const signedIn = !isSupabaseConfigured || store.userId !== null;
-    setStage(signedIn && store.onboarded ? "main" : "register");
-  }, [stage, store.authReady, store.userId, store.onboarded]);
-
-  // Sesi berakhir saat aplikasi sedang dipakai: kembali ke layar masuk.
-  useEffect(() => {
-    if (isSupabaseConfigured && store.authReady && store.userId === null && stage === "main") {
-      setStage("register");
-    }
-  }, [store.authReady, store.userId, stage]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -49,14 +42,6 @@ export default function App() {
     await installPrompt.userChoice;
     setInstallPrompt(null);
   };
-
-  if (stage === null) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center text-sm text-muted" role="status">
-        Memuat...
-      </div>
-    );
-  }
 
   if (stage === "register") {
     return (
@@ -99,7 +84,6 @@ export default function App() {
       <DeliberationScreen
         messages={store.deliberationMessages}
         isDeliberating={store.isDeliberating}
-        providerSummary={store.providerSummary}
         onStartDeliberation={store.runDeliberation}
         onViewSummary={() => setStage("summary")}
       />

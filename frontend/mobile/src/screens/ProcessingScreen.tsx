@@ -20,7 +20,7 @@ function CoordinatorHubIcon() {
   return (
     <svg
       viewBox="0 0 100 100"
-      className="h-16 w-16 text-[#F2683C]"
+      className="h-14 w-14 text-[#F2683C]"
       fill="none"
       stroke="currentColor"
       strokeWidth="3.5"
@@ -79,9 +79,9 @@ export function ProcessingScreen({
   }, [minTimerDone, isDeliberating, onComplete]);
 
   // Satellite agent badges:
-  // Container is 260x260, center is (130, 130).
-  // Central circle radius is ~76px (diameter 152px).
-  // Orbit radius is 76px.
+  // Container is 280x280, center is (140, 140).
+  // Central circle radius is 56px (diameter 112px).
+  // Orbit radius is 100px.
   // Angles:
   // 1. Top-Left: Green Leaf (Nutrition) -> angle 234°
   // 2. Top-Right: Red Shield (Medical) -> angle 306°
@@ -126,19 +126,22 @@ export function ProcessingScreen({
     },
   ];
 
-  const centerCoord = 130;
-  const orbitRadius = 76;
+  // Kontainer 280x280 (pusat 140). Hub berdiameter 112 (radius 56), lencana 48 (radius 24).
+  // Orbit 100 membuat jarak bersih 20px antara tepi hub dan tepi lencana, dan lencana
+  // terluar (100 + 24 = 124) tetap di dalam kontainer (140) sehingga tidak terpotong.
+  const centerCoord = 140;
+  const orbitRadius = 100;
   const badgeRadius = 24; // 48px circle / 2
 
   return (
     <main
       role="status"
       aria-live="polite"
-      className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center bg-canvas px-6 select-none"
+      className="mx-auto screen-pad flex min-h-dvh w-full max-w-md flex-col items-center justify-center bg-canvas select-none"
     >
       <div className="relative flex flex-col items-center">
         {/* Orbit Diagram Container */}
-        <div className="relative h-[260px] w-[260px] flex items-center justify-center">
+        <div className="relative flex h-[280px] w-[280px] items-center justify-center max-[340px]:scale-90">
           {/* Rotating Orbit Container */}
           <div className="agent-orbit-container absolute inset-0">
             {/* 5 Orbiting Satellite Badges */}
@@ -170,7 +173,7 @@ export function ProcessingScreen({
 
           {/* Central Hub with Heartbeat - Put this AFTER orbit container so it is above */}
           <div
-            className="agent-heartbeat-node z-10 flex h-[152px] w-[152px] items-center justify-center rounded-full border-2 border-[#F2683C] bg-white shadow-sm"
+            className="agent-heartbeat-node z-10 flex h-[112px] w-[112px] items-center justify-center rounded-full border-2 border-[#F2683C] bg-white shadow-sm"
           >
             <CoordinatorHubIcon />
           </div>

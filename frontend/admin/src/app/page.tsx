@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Cpu,
   Database,
+  LogOut,
   Play,
   RefreshCw,
   ShieldAlert,
@@ -66,6 +67,10 @@ export default function AdminDashboardPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/overview", { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace("/login");
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as OverviewData;
       setData(json);
@@ -86,6 +91,10 @@ export default function AdminDashboardPage() {
     setSimStatus(null);
     try {
       const res = await fetch("/api/consult", { method: "POST" });
+      if (res.status === 401) {
+        window.location.replace("/login");
+        return;
+      }
       const body = await res.json();
       if (!res.ok) {
         setSimStatus(`Gagal: ${body.detail || res.statusText}`);
@@ -100,6 +109,11 @@ export default function AdminDashboardPage() {
     } finally {
       setSimulating(false);
     }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/logout", { method: "POST" }).catch(() => undefined);
+    window.location.replace("/login");
   };
 
   const cfg = data?.config;
@@ -159,6 +173,15 @@ export default function AdminDashboardPage() {
             >
               <Play className="h-4 w-4" />
               {simulating ? "Menjalankan 5 Agen..." : "Uji Deliberasi 5 Agen"}
+            </button>
+
+            <button
+              onClick={handleLogout}
+              aria-label="Keluar"
+              className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-canvas"
+            >
+              <LogOut className="h-4 w-4" />
+              Keluar
             </button>
           </div>
         </div>

@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { Bell, Check, Flame, PersonStanding, Sparkles } from "lucide-react";
-import { AgentPill, MedicalDisclaimer, SectionTitle, WeekStrip } from "../../components/ui";
+import { AgentPill, MedicalDisclaimer, SectionTitle, sameDay } from "../../components/ui";
+import { ScrollList } from "../../components/ScrollList";
+import { WeekActivityStrip, countActiveDays } from "../../components/WeekActivityStrip";
 import { computeBmi } from "../../lib/api";
-import type { AgendaItem, AiPlan, MainTab, UserProfile } from "../../types/habitfit";
+import { clipText, oneSentence, planKeyword, summarizeAdjustments, todayISO } from "../../lib/health";
+import { weekdayName } from "../../lib/schedule";
+import type { AgendaItem, AgentDomain, AiPlan, MainTab, UserProfile, WeeklyRoutine } from "../../types/habitfit";
 
 function greeting() {
   const h = new Date().getHours();
@@ -16,6 +20,8 @@ export function HomeTab({
   profile,
   coordinatorBanner,
   aiPlan,
+  weeklyRoutines,
+  activityDates,
   targetCalories,
   consumedCalories,
   remainingCalories,
@@ -31,6 +37,8 @@ export function HomeTab({
   profile: UserProfile;
   coordinatorBanner: string;
   aiPlan: AiPlan | null;
+  weeklyRoutines: WeeklyRoutine[];
+  activityDates: string[];
   targetCalories: number;
   consumedCalories: number;
   remainingCalories: number;
@@ -45,6 +53,33 @@ export function HomeTab({
 }) {
   const [selectedDay, setSelectedDay] = useState(new Date());
   const completedCount = agendas.filter((a) => a.isCompleted).length;
+  const now = new Date();
+  const isToday = sameDay(selectedDay, now);
+  const isPast = todayISO(selectedDay) < todayISO(now);
+  const selectedWeekday = weekdayName(selectedDay);
+  const selectedHadActivity = activityDates.includes(todayISO(selectedDay));
+  const weekActive = countActiveDays(activityDates, now);
+  const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const agendaTitle = isToday
+    ? `Agenda Hari Ini (${completedCount}/${agendas.length})`
+    : `${selectedWeekday}, ${selectedDay.getDate()} ${MONTH_SHORT[selectedDay.getMonth()]}`;
+  // Hari lain: latihan mingguan Fitness AI + rutinitas dari 5 AI (hanya hari ke depan).
+  const dayRows: { key: string; time: string; title: string; subtitle: string; agent: AgentDomain }[] = isPast
+    ? []
+    : [
+        ...weeklyRoutines
+          .filter((r) => r.dayOfWeek === selectedWeekday)
+          .map((r) => ({
+            key: r.id,
+            time: r.timeLabel,
+            title: r.title,
+            subtitle: `${r.durationMinutes} mnt · Latihan mingguan`,
+            agent: "fitness" as AgentDomain,
+          })),
+        ...agendas
+          .filter((a) => a.source !== "manual")
+          .map((a) => ({ key: a.id, time: a.timeLabel, title: a.title, subtitle: a.subtitle, agent: a.agent })),
+      ].sort((a, b) => a.time.localeCompare(b.time));
   const calPct =
     targetCalories > 0 ? Math.min(100, Math.round((consumedCalories / targetCalories) * 100)) : 0;
   const bmi = computeBmi(profile);
@@ -52,6 +87,13 @@ export function HomeTab({
     .toFixed(1)
     .replace(".", ",");
   const initial = profile.displayName.charAt(0).toUpperCase() || "H";
+  // Catatan keamanan dipadatkan menjadi kata kunci, maksimal dua.
+  const safetyKeywords: string[] = [];
+  if (aiPlan) {
+    const keyword = planKeyword(aiPlan, "safety");
+    if (keyword) safetyKeywords.push(keyword);
+    if (aiPlan.adjustments.length > 0) safetyKeywords.push(summarizeAdjustments(aiPlan.adjustments));
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -85,7 +127,17 @@ export function HomeTab({
         </div>
       </div>
 
-      <WeekStrip selected={selectedDay} onSelect={setSelectedDay} />
+      <div>
+        <WeekActivityStrip
+          selected={selectedDay}
+          onSelect={setSelectedDay}
+          activityDates={activityDates}
+          scheduledWeekdays={weeklyRoutines.map((r) => r.dayOfWeek)}
+        />
+        <p className="mt-1 text-center text-[12px] font-medium text-ink/70">
+          Pekan ini aktif {weekActive} dari 7 hari
+        </p>
+      </div>
 
       {/* Kartu sorotan */}
       <div className="rounded-[24px] bg-surface p-4 shadow-card">
@@ -165,23 +217,23 @@ export function HomeTab({
           <p className="text-[13px] font-semibold text-brand-blue">
             {aiPlan?.source === "local" ? "Simulasi lokal" : "Coordinator AI"}
           </p>
-          <p className="mt-0.5 text-[13px] leading-snug text-ink">{coordinatorBanner}</p>
-          {aiPlan?.source === "local" && aiPlan.sourceNote && (
-            <p className="mt-1 text-[12px] leading-snug text-brand-orangeDark">
-              Bukan hasil AI: {aiPlan.sourceNote}.
-            </p>
+          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink">
+            {oneSentence(coordinatorBanner, 80)}
+          </p>
+          {aiPlan?.source === "local" && (
+            <p className="mt-1 text-[12px] leading-snug text-brand-orangeDark">Bukan hasil AI.</p>
           )}
-          {aiPlan && aiPlan.safetyNotes.length > 0 && (
-            <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[12px] leading-snug text-brand-red">
-              {aiPlan.safetyNotes.slice(0, 4).map((note) => (
-                <li key={note}>{note}</li>
+          {safetyKeywords.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {safetyKeywords.map((word) => (
+                <span
+                  key={word}
+                  className="rounded-full bg-brand-redTint px-2.5 py-1 text-[11px] font-semibold leading-none text-brand-red"
+                >
+                  {clipText(word, 26)}
+                </span>
               ))}
-            </ul>
-          )}
-          {aiPlan && aiPlan.questions.length > 0 && (
-            <p className="mt-2 text-[12px] leading-snug text-muted">
-              Pertanyaan agen: {aiPlan.questions[0]}
-            </p>
+            </div>
           )}
         </div>
       </div>
@@ -189,54 +241,81 @@ export function HomeTab({
       {/* Agenda */}
       <section className="flex flex-col gap-3">
         <SectionTitle
-          title={`Agenda Hari Ini (${completedCount}/${agendas.length})`}
+          title={agendaTitle}
           actionLabel="Lihat jadwal"
           onAction={() => onSwitchTab("jadwal")}
         />
-        {agendas.length === 0 && (
+        {isToday ? (
+          agendas.length === 0 ? (
+            <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
+              Belum ada agenda. Susun rencana dari tab Profil, atau tambah agenda manual di tab Jadwal.
+            </p>
+          ) : (
+            <ScrollList count={agendas.length} label="Agenda hari ini">
+              {agendas.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onToggleAgenda(item.id)}
+                  className="flex h-[70px] w-full shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 text-left shadow-card"
+                >
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${
+                      item.isCompleted
+                        ? "border-brand-orange bg-brand-orange text-white"
+                        : "border-border text-muted"
+                    }`}
+                  >
+                    {item.isCompleted ? (
+                      <Check className="h-5 w-5" />
+                    ) : (
+                      <span className="text-[11px] font-semibold tabular-nums">{item.timeLabel}</span>
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`truncate text-[15px] font-medium ${
+                        item.isCompleted ? "text-muted line-through" : "text-ink"
+                      }`}
+                    >
+                      {item.title}
+                    </p>
+                    <p className="truncate text-[13px] text-muted">
+                      {item.timeLabel} · {item.subtitle}
+                    </p>
+                  </div>
+                  <AgentPill agent={item.agent} />
+                </button>
+              ))}
+            </ScrollList>
+          )
+        ) : dayRows.length > 0 ? (
+          <ScrollList count={dayRows.length} label={`Jadwal ${selectedWeekday}`}>
+            {dayRows.map((row) => (
+              <div
+                key={row.key}
+                className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
+              >
+                <span className="w-12 shrink-0 text-[13px] font-semibold tabular-nums text-ink">
+                  {row.time}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-medium text-ink">{row.title}</p>
+                  <p className="truncate text-[13px] text-muted">{row.subtitle}</p>
+                </div>
+                <AgentPill agent={row.agent} />
+              </div>
+            ))}
+          </ScrollList>
+        ) : (
           <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
-            Belum ada agenda. Susun rencana dari tab Profil, atau tambah agenda manual di tab Jadwal.
+            {isPast
+              ? selectedHadActivity
+                ? "Ada aktivitas tercatat di hari ini."
+                : "Tidak ada catatan di hari ini."
+              : "Belum ada jadwal untuk hari ini."}
           </p>
         )}
-        <div className="flex flex-col gap-2.5">
-          {agendas.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onToggleAgenda(item.id)}
-              className="flex w-full items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 text-left shadow-card"
-            >
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${
-                  item.isCompleted
-                    ? "border-brand-orange bg-brand-orange text-white"
-                    : "border-border text-muted"
-                }`}
-              >
-                {item.isCompleted ? (
-                  <Check className="h-5 w-5" />
-                ) : (
-                  <span className="text-[11px] font-semibold tabular-nums">
-                    {item.timeLabel}
-                  </span>
-                )}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`truncate text-[15px] font-medium ${
-                    item.isCompleted ? "text-muted line-through" : "text-ink"
-                  }`}
-                >
-                  {item.title}
-                </p>
-                <p className="truncate text-[13px] text-muted">
-                  {item.timeLabel} · {item.subtitle}
-                </p>
-              </div>
-              <AgentPill agent={item.agent} />
-            </button>
-          ))}
-        </div>
       </section>
 
       <MedicalDisclaimer />

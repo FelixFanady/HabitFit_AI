@@ -1,4 +1,8 @@
-"""Autentikasi, otorisasi admin, dan rate limiting untuk HabitFit API."""
+"""Otorisasi admin dan rate limiting untuk HabitFit API.
+
+Aplikasi pengguna tidak memakai akun, jadi endpoint AI dilindungi oleh persetujuan data
+(`privacy.health_data_consent`), validasi input, dan rate limit per alamat klien.
+"""
 
 from __future__ import annotations
 
@@ -9,14 +13,13 @@ import threading
 import time
 
 from fastapi import HTTPException, Request
-import httpx
 
 from .config import Settings
 
 
 @dataclass(frozen=True)
 class AuthUser:
-    """Identitas pemanggil. `user_id` kosong untuk pemanggil anonim (mode lokal)."""
+    """Identitas pemanggil. Tanpa akun, `user_id` selalu kosong."""
 
     user_id: str | None = None
 
@@ -48,90 +51,7 @@ class RateLimiter:
             self._hits.clear()
 
 
-class _TokenCache:
-    """Cache singkat hasil verifikasi JWT agar tidak memanggil Supabase di setiap request."""
-
-    def __init__(self, ttl_seconds: float = 60.0) -> None:
-        self._ttl = ttl_seconds
-        self._items: dict[str, tuple[float, str]] = {}
-        self._lock = threading.Lock()
-
-    def get(self, token: str) -> str | None:
-        with self._lock:
-            item = self._items.get(token)
-            if item and item[0] > time.monotonic():
-                return item[1]
-            self._items.pop(token, None)
-            return None
-
-    def put(self, token: str, user_id: str) -> None:
-        with self._lock:
-            if len(self._items) > 1000:
-                self._items.clear()
-            self._items[token] = (time.monotonic() + self._ttl, user_id)
-
-
-_token_cache = _TokenCache()
-
-
-def _bearer_token(request: Request) -> str | None:
-    header = request.headers.get("authorization", "")
-    scheme, _, token = header.partition(" ")
-    if scheme.lower() == "bearer" and token.strip():
-        return token.strip()
-    return None
-
-
-def verify_supabase_token(token: str, settings: Settings) -> str | None:
-    """Kembalikan user id jika JWT valid menurut Supabase Auth, selain itu None."""
-    cached = _token_cache.get(token)
-    if cached:
-        return cached
-    api_key = (
-        settings.supabase_anon_key
-        if settings.supabase_anon_key and "your-" not in settings.supabase_anon_key.lower()
-        else settings.supabase_service_role_key
-    )
-    try:
-        with httpx.Client(timeout=8.0) as client:
-            resp = client.get(
-                f"{settings.supabase_url}/auth/v1/user",
-                headers={"apikey": api_key, "Authorization": f"Bearer {token}"},
-            )
-    except httpx.HTTPError:
-        raise HTTPException(status_code=503, detail="Verifikasi sesi sementara gagal. Coba lagi.")
-    if resp.status_code != 200:
-        return None
-    user_id = resp.json().get("id")
-    if not isinstance(user_id, str) or not user_id:
-        return None
-    _token_cache.put(token, user_id)
-    return user_id
-
-
-def authenticate(request: Request, settings: Settings) -> AuthUser:
-    token = _bearer_token(request)
-    if settings.auth_required:
-        if not token:
-            raise HTTPException(
-                status_code=401,
-                detail="Masuk dulu untuk memakai fitur AI.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        user_id = verify_supabase_token(token, settings)
-        if not user_id:
-            raise HTTPException(
-                status_code=401,
-                detail="Sesi tidak valid atau sudah berakhir. Masuk kembali.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        return AuthUser(user_id=user_id)
-    return AuthUser(user_id=None)
-
-
-def client_key(request: Request, user: AuthUser | None = None) -> str:
-    if user and user.user_id:
-        return f"user:{user.user_id}"
+def client_key(request: Request) -> str:
     host = request.client.host if request.client else "unknown"
     return f"ip:{host}"
 

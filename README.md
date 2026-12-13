@@ -10,10 +10,10 @@ Klien pengguna adalah **Progressive Web App** (React + Vite). Tidak membutuhkan 
 | Folder | Isi |
 |---|---|
 | `ai/` | Lapisan Multi-Agent System: `habitfit.py` (Central Coordinator), 5 subagent di `subagents/`, `gemini_client.py` (Gemini, primer), `openrouter_client.py` (fallback), `llm_gateway.py` (failover otomatis), `safety.py` (penjaga keamanan deterministik) |
-| `backend/` | REST API FastAPI: deliberasi 5 agen, Food Vision AI, autentikasi JWT Supabase, rate limit, telemetri admin |
-| `frontend/mobile/` | PWA React + Vite + Tailwind: alur onboarding, deliberasi agen, 5 tab utama, Food Vision, sinkronisasi Supabase |
-| `frontend/admin/` | Admin Console Next.js (dilindungi Basic Auth, proxy sisi server ke backend) |
-| `supabase/` | Skema PostgreSQL + RLS (`001`), perbaikan keamanan (`002`), seed katalog menu |
+| `backend/` | REST API FastAPI: deliberasi 5 agen, Food Vision AI, akun email + kata sandi (SQLite), rate limit, telemetri admin |
+| `frontend/mobile/` | PWA React + Vite + Tailwind: alur onboarding, deliberasi agen, 5 tab utama, Food Vision. Daftar/Masuk dengan email + kata sandi, data kesehatan tersimpan di perangkat |
+| `frontend/admin/` | Admin Console Next.js (halaman login + sesi cookie, proxy sisi server ke backend) |
+| `supabase/` | **Opsional, tidak dipakai aplikasi saat ini.** Skema PostgreSQL + RLS (`001`), perbaikan keamanan (`002`), seed katalog menu |
 | `Shiba/` | Aset ilustrasi maskot (belum dipakai di kode) |
 
 ## Cara kerja AI
@@ -40,27 +40,28 @@ Salin `.env.example` menjadi `.env` di root proyek lalu isi:
 ```env
 GEMINI_API_KEY=...
 OPENROUTER_API_KEY=...
-SUPABASE_URL=https://your-project-ref.supabase.co
-SUPABASE_ANON_KEY=...
-SUPABASE_SERVICE_ROLE_KEY=...
 HABITFIT_ADMIN_SECRET=<nilai acak minimal 16 karakter>
+# Opsional: telemetri pemanggilan AI ke Supabase (butuh service-role key). Boleh dikosongkan.
+# SUPABASE_URL=...
+# SUPABASE_SERVICE_ROLE_KEY=...
 ```
 
 - Selama `HABITFIT_ADMIN_SECRET` masih nilai default atau kosong, endpoint admin **nonaktif**.
-- Begitu Supabase terhubung, endpoint AI **mewajibkan login** (JWT Supabase). Tanpa Supabase
-  (mode lokal) endpoint tetap terbuka tetapi dibatasi rate limit.
-- `SUPABASE_SERVICE_ROLE_KEY` hanya untuk backend. Jangan pernah dimasukkan ke frontend.
+- **Akun sederhana:** `POST /api/v1/auth/register`, `/login`, `/logout`, `GET /auth/me`. Email dan
+  hash kata sandi (scrypt + salt acak, bukan teks asli) disimpan di SQLite
+  `data/habitfit.db` (ubah lewat `HABITFIT_DB_PATH`). Sesi memakai token acak berlaku 30 hari, yang
+  tersimpan di server hanya hash SHA-256-nya. File `data/` tidak masuk git.
+- Endpoint AI **wajib sesi login**, persetujuan data (`privacy.health_data_consent = true`),
+  validasi input, dan rate limit per pengguna.
+- Supabase hanya dipakai backend (opsional, di latar belakang) untuk mencatat telemetri
+  pemanggilan AI tanpa data pengguna. Bila server Supabase mati, jawaban AI tidak terpengaruh.
+  `SUPABASE_SERVICE_ROLE_KEY` tidak boleh dimasukkan ke frontend.
 
-## 2. Setup Supabase
+## 2. Setup Supabase (opsional)
 
-Di **SQL Editor**, jalankan berurutan:
-
-1. `supabase/migrations/001_initial_schema.sql`
-2. `supabase/migrations/002_security_hardening.sql` (role tidak bisa diubah pengguna, bucket foto
-   privat dan dibatasi per folder pemilik, policy RLS dengan `WITH CHECK`, indeks)
-3. `supabase/seed.sql` (katalog menu)
-
-Bila Supabase memakai konfirmasi email, pengguna harus mengonfirmasi email sebelum bisa masuk.
+Hanya perlu bila ingin telemetri tersimpan di database. Di **SQL Editor** jalankan
+`supabase/migrations/001_initial_schema.sql`, lalu `002_security_hardening.sql`. Aplikasi pengguna
+tidak membaca atau menulis tabel apa pun di Supabase.
 
 ## 3. Menjalankan Backend FastAPI
 
@@ -112,12 +113,15 @@ npm.cmd test          # vitest
 
 ### Data dan privasi
 
-- Data disimpan di `localStorage` perangkat dan, bila sudah masuk, disinkronkan ke Supabase
-  (profil, catatan makan, berat badan, agenda). Aplikasi bersifat local-first.
-- Nama dan email **tidak dikirim** ke layanan AI. Data kesehatan baru dikirim bila pengguna
-  memberi izin, dan izin bisa dicabut di tab Profil.
-- **Hapus semua data** menghapus data lokal dan baris milik pengguna di server, lalu keluar.
-  Akun Supabase Auth itu sendiri tidak dihapus oleh tombol ini.
+- Server hanya menyimpan email dan hash kata sandi. Data kesehatan (profil, makanan, berat,
+  agenda) hanya disimpan di `localStorage` perangkat. Menghapus data situs di peramban, atau
+  tombol **Hapus semua data** di tab Profil, menghapusnya.
+- **Keluar** mempertahankan data di perangkat untuk pemilik akun yang sama. Akun lain yang masuk
+  di perangkat itu memulai dari data kosong.
+- Nama **tidak dikirim** ke layanan AI. Data kesehatan baru dikirim bila pengguna memberi izin,
+  dan izin bisa dicabut di tab Profil.
+- Data kesehatan tidak berpindah antar-perangkat. Akun yang sama di HP lain mulai dari kosong.
+- "Hapus semua data" menghapus data di perangkat dan keluar, tetapi tidak menghapus akun di server.
 
 ## 5. Menjalankan Admin Dashboard
 
@@ -128,8 +132,10 @@ npm install
 npm run dev
 ```
 
-Buka `http://localhost:3000`. Browser meminta login Basic Auth: username bebas, password =
-`ADMIN_SECRET`. Secret hanya dipakai di sisi server Next.js (`/api/overview`, `/api/consult`).
+Buka `http://localhost:3000`. Anda diarahkan ke halaman **/login**: masukkan kata sandi yang sama
+dengan `ADMIN_SECRET`. Sesi disimpan di cookie HttpOnly bertanda tangan (berlaku 8 jam, tombol
+Keluar di header), dan login dibatasi 5 percobaan per menit. Mengganti `ADMIN_SECRET` otomatis
+mencabut semua sesi. Secret hanya dipakai di sisi server Next.js (`/api/overview`, `/api/consult`).
 
 ## 6. Pengujian
 
@@ -142,7 +148,7 @@ CI (`.github/workflows/ci.yml`) menjalankan ketiganya pada setiap push dan pull 
 
 ## Keterbatasan yang diketahui
 
-- Rate limit dan cache token disimpan di memori per proses. Untuk beberapa instance backend
+- Rate limit disimpan di memori per proses. Untuk beberapa instance backend
   gunakan penyimpanan bersama (mis. Redis).
 - Rate limit membaca alamat klien langsung. Bila backend ada di balik reverse proxy, atur header
   forwarded di proxy/uvicorn agar tidak semua pengguna terhitung satu IP.

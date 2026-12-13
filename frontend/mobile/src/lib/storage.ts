@@ -15,6 +15,8 @@ export interface PersistedState {
   consent: boolean;
   /** Pengguna sudah menyelesaikan onboarding dan melihat rencana. */
   onboarded: boolean;
+  /** Email pemilik data di perangkat ini. Akun lain yang masuk akan memulai dari data kosong. */
+  ownerEmail?: string;
   targetCalories: number;
   targetProteinG: number;
   medicalVetoTriggered: boolean;

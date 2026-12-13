@@ -1,68 +1,144 @@
-import { useState } from "react";
-import { Bike, ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Footprints, Plus, X } from "lucide-react";
-import { FlatCard, IconDot, ScreenHeader, SectionTitle } from "../../components/ui";
-import type { AgentDomain, AgendaItem, WeeklyRoutine } from "../../types/habitfit";
+import { useMemo, useState } from "react";
+import {
+  Bike,
+  ChevronLeft,
+  ChevronRight,
+  Dumbbell,
+  Footprints,
+  Plus,
+  Sparkles,
+  X,
+} from "lucide-react";
+import {
+  AgentPill,
+  FlatCard,
+  IconDot,
+  ScreenHeader,
+  SectionTitle,
+} from "../../components/ui";
+import { ScrollList } from "../../components/ScrollList";
+import { WheelTimePicker } from "../../components/WheelTimePicker";
+import { planKeyword, todayISO } from "../../lib/health";
+import { weekdayName } from "../../lib/schedule";
+import type {
+  AgendaItem,
+  AgentDomain,
+  AiPlan,
+  PlanKeywordField,
+  WeeklyRoutine,
+} from "../../types/habitfit";
 
 const MONTHS = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
   "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 ];
 
+const AGENT_SUGGESTIONS: { agent: AgentDomain; label: string; field: PlanKeywordField }[] = [
+  { agent: "nutrition", label: "Nutrisi", field: "nutrition" },
+  { agent: "medical", label: "Keamanan", field: "safety" },
+  { agent: "fitness", label: "Aktivitas", field: "movement" },
+  { agent: "behavioral", label: "Kebiasaan", field: "habit" },
+  { agent: "progress", label: "Progres", field: "progress" },
+];
+
 const inputClass =
   "h-12 w-full rounded-2xl bg-canvas px-4 text-sm text-ink outline-none ring-1 ring-transparent focus:ring-brand-orange";
 
+function RoutineIcon({ icon }: { icon: WeeklyRoutine["icon"] }) {
+  if (icon === "bike") return <Bike className="h-5 w-5" />;
+  if (icon === "strength") return <Dumbbell className="h-5 w-5" />;
+  return <Footprints className="h-5 w-5" />;
+}
+
+interface DayRow {
+  key: string;
+  time: string;
+  title: string;
+  subtitle: string;
+  agent: AgentDomain;
+  done?: boolean;
+}
+
 export function ScheduleTab({
+  aiPlan,
   weeklyRoutines,
+  agendas,
+  activityDates,
   onAddAgenda,
+  onReplan,
   onBack,
 }: {
+  aiPlan: AiPlan | null;
   weeklyRoutines: WeeklyRoutine[];
+  agendas: AgendaItem[];
+  activityDates: string[];
   onAddAgenda: (item: Omit<AgendaItem, "id" | "isCompleted">) => void;
+  onReplan: () => void;
   onBack: () => void;
 }) {
-  const [monthIdx, setMonthIdx] = useState(9); // Oktober
-  const [year, setYear] = useState(2026);
-  const [selectedDay, setSelectedDay] = useState(18);
+  const today = useMemo(() => new Date(), []);
+  const [monthIdx, setMonthIdx] = useState(today.getMonth());
+  const [year, setYear] = useState(today.getFullYear());
+  const [selectedDay, setSelectedDay] = useState(today.getDate());
   const [modalOpen, setModalOpen] = useState(false);
 
   const [title, setTitle] = useState("");
-  const [timeLabel, setTimeLabel] = useState("07.00");
+  const [time, setTime] = useState("07:00");
   const [agent, setAgent] = useState<AgentDomain>("fitness");
 
   const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
-  const jsFirstDay = new Date(year, monthIdx, 1).getDay(); // 0=Sun..6=Sat
-  const leadingBlanks = (jsFirstDay + 6) % 7; // Mon=0..Sun=6
+  const leadingBlanks = (new Date(year, monthIdx, 1).getDay() + 6) % 7; // Senin = 0
+  const selectedDate = new Date(year, monthIdx, Math.min(selectedDay, daysInMonth));
+  const isToday = todayISO(selectedDate) === todayISO(today);
+  const isTodayOrFuture = todayISO(selectedDate) >= todayISO(today);
+  const selectedWeekday = weekdayName(selectedDate);
+  const activitySet = useMemo(() => new Set(activityDates), [activityDates]);
 
-  const prevMonth = () => {
-    if (monthIdx === 0) {
-      setMonthIdx(11);
-      setYear((y) => y - 1);
-    } else {
-      setMonthIdx((m) => m - 1);
-    }
+  const changeMonth = (delta: number) => {
+    const next = new Date(year, monthIdx + delta, 1);
+    setMonthIdx(next.getMonth());
+    setYear(next.getFullYear());
   };
 
-  const nextMonth = () => {
-    if (monthIdx === 11) {
-      setMonthIdx(0);
-      setYear((y) => y + 1);
-    } else {
-      setMonthIdx((m) => m + 1);
-    }
-  };
+  // Jadwal untuk tanggal terpilih: latihan mingguan pada hari itu + agenda harian (hanya hari ini).
+  const rows: DayRow[] = [
+    ...weeklyRoutines
+      .filter((r) => r.dayOfWeek === selectedWeekday)
+      .map<DayRow>((r) => ({
+        key: r.id,
+        time: r.timeLabel,
+        title: r.title,
+        subtitle: `${r.durationMinutes} mnt · Latihan mingguan`,
+        agent: "fitness",
+      })),
+    // Rutinitas harian dari saran 5 AI berulang tiap hari, jadi tampil untuk hari ini dan ke depan.
+    // Agenda manual hanya milik hari ini. Status centang hanya bermakna untuk hari ini.
+    ...agendas
+      .filter((a) => (a.source === "manual" ? isToday : isTodayOrFuture))
+      .map<DayRow>((a) => ({
+        key: a.id,
+        time: a.timeLabel,
+        title: a.title,
+        subtitle: a.subtitle,
+        agent: a.agent,
+        done: isToday ? a.isCompleted : undefined,
+      })),
+  ].sort((a, b) => a.time.localeCompare(b.time));
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     onAddAgenda({
       title: title.trim(),
-      timeLabel: timeLabel.trim() || "07.00",
-      subtitle: `Jadwal tanggal ${selectedDay} ${MONTHS[monthIdx]}`,
+      timeLabel: time.replace(":", "."),
+      subtitle: "Ditambah manual",
       agent,
     });
     setTitle("");
     setModalOpen(false);
   };
+
+  const sourceLabel = aiPlan?.source === "ai" ? "Saran AI" : "Simulasi lokal";
 
   return (
     <div className="flex flex-col gap-6">
@@ -76,24 +152,23 @@ export function ScheduleTab({
 
       <FlatCard className="p-5">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1 text-[16px] font-semibold text-ink">
+          <span className="text-[16px] font-semibold text-ink">
             {MONTHS[monthIdx]} {year}
-            <ChevronDown className="h-4 w-4 text-muted" />
           </span>
           <div className="flex gap-2">
             <button
               type="button"
               aria-label="Bulan sebelumnya"
-              onClick={prevMonth}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-ink"
+              onClick={() => changeMonth(-1)}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-ink"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <button
               type="button"
               aria-label="Bulan berikutnya"
-              onClick={nextMonth}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-ink"
+              onClick={() => changeMonth(1)}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-ink"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -114,13 +189,16 @@ export function ScheduleTab({
           ))}
           {Array.from({ length: daysInMonth }).map((_, idx) => {
             const day = idx + 1;
+            const date = new Date(year, monthIdx, day);
             const isSelected = day === selectedDay;
-            const hasWorkout = day % 2 === 1 && day <= 29;
-            const allDone = day < 18 && day % 3 === 2;
+            const hasRoutine = weeklyRoutines.some((r) => r.dayOfWeek === weekdayName(date));
+            const hasActivity = activitySet.has(todayISO(date));
             return (
               <button
                 key={day}
                 type="button"
+                aria-label={`${day} ${MONTHS[monthIdx]}`}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedDay(day)}
                 className="flex h-11 flex-col items-center justify-center"
               >
@@ -135,7 +213,7 @@ export function ScheduleTab({
                 </span>
                 <span
                   className={`mt-0.5 h-1 w-1 rounded-full ${
-                    allDone ? "bg-brand-green" : hasWorkout ? "bg-brand-blue" : "bg-transparent"
+                    hasActivity ? "bg-brand-green" : hasRoutine ? "bg-brand-blue" : "bg-transparent"
                   }`}
                 />
               </button>
@@ -144,34 +222,117 @@ export function ScheduleTab({
         </div>
 
         <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border pt-4 text-[12px] text-muted">
-          <Legend color="bg-brand-blue" label="Ada latihan" />
-          <Legend color="bg-brand-green" label="Semua selesai" />
+          <Legend color="bg-brand-blue" label="Jadwal latihan" />
+          <Legend color="bg-brand-green" label="Ada aktivitas tercatat" />
           <Legend color="bg-brand-orange" label="Dipilih" />
         </div>
       </FlatCard>
 
       <section className="flex flex-col gap-3">
-        <SectionTitle title={`Latihan Rutin (${weeklyRoutines.length})`} />
-        {weeklyRoutines.length === 0 && (
+        <SectionTitle title={`${selectedWeekday}, ${selectedDate.getDate()} ${MONTHS[selectedDate.getMonth()]}`} />
+        {rows.length === 0 ? (
           <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
-            Belum ada latihan rutin. Aktivitas yang disarankan agen hari ini ada di Agenda pada tab
-            Beranda.
+            {isTodayOrFuture
+              ? "Belum ada saran untuk hari ini. Susun rencana agar kelima agen mengisi jadwalmu."
+              : "Riwayat hari yang sudah lewat tidak disimpan di jadwal. Lihat tab Progres untuk catatanmu."}
           </p>
+        ) : (
+          <ScrollList count={rows.length} label="Jadwal hari terpilih">
+            {rows.map((row) => (
+              <div
+                key={row.key}
+                className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
+              >
+                <span className="w-12 shrink-0 text-[13px] font-semibold tabular-nums text-ink">
+                  {row.time}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`truncate text-[15px] font-medium ${
+                      row.done ? "text-muted line-through" : "text-ink"
+                    }`}
+                  >
+                    {row.title}
+                  </p>
+                  <p className="truncate text-[13px] text-muted">{row.subtitle}</p>
+                </div>
+                <AgentPill agent={row.agent} />
+              </div>
+            ))}
+          </ScrollList>
         )}
-        <div className="flex flex-col gap-2.5">
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionTitle title="Saran dari 5 AI" />
+        {aiPlan ? (
+          <>
+            <p className="-mt-1 flex items-center gap-1.5 text-[12px] text-muted">
+              <Sparkles className="h-3.5 w-3.5 text-brand-orange" aria-hidden />
+              {sourceLabel}
+            </p>
+            <ScrollList count={AGENT_SUGGESTIONS.length} label="Saran dari 5 AI">
+              {AGENT_SUGGESTIONS.map(({ agent: domain, label, field }) => {
+                const keyword = planKeyword(aiPlan, field);
+                return (
+                  <div
+                    key={domain}
+                    className="flex h-[70px] shrink-0 snap-start items-center justify-between gap-3 rounded-[22px] bg-surface px-4 shadow-card"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[12px] text-muted">{label}</p>
+                      <p className="truncate text-[15px] font-medium text-ink">
+                        {keyword || "Belum ada saran"}
+                      </p>
+                    </div>
+                    <AgentPill agent={domain} />
+                  </div>
+                );
+              })}
+            </ScrollList>
+          </>
+        ) : (
+          <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">
+            <p className="text-[13px] leading-relaxed text-muted">
+              Belum ada saran. Susun rencana agar kelima agen mengisi jadwalmu.
+            </p>
+            <button
+              type="button"
+              onClick={onReplan}
+              className="mt-3 h-11 rounded-full bg-brand-orange px-5 text-[13px] font-semibold text-white active:bg-brand-orangeDark"
+            >
+              Susun rencana
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <SectionTitle title={`Latihan Mingguan (${weeklyRoutines.length})`} />
+        {weeklyRoutines.length === 0 && (
+          <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">
+            <p className="text-[13px] leading-relaxed text-muted">
+              Fitness AI belum menyusun jadwal mingguan. Rencana yang dibuat sebelum fitur ini ada tidak
+              memilikinya.
+            </p>
+            <button
+              type="button"
+              onClick={onReplan}
+              className="mt-3 h-11 rounded-full bg-brand-orange px-5 text-[13px] font-semibold text-white active:bg-brand-orangeDark"
+            >
+              Susun ulang rencana
+            </button>
+          </div>
+        )}
+        {weeklyRoutines.length > 0 && (
+        <ScrollList count={weeklyRoutines.length} label="Latihan mingguan">
           {weeklyRoutines.map((r) => (
             <div
               key={r.id}
-              className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
+              className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
             >
               <IconDot className="h-11 w-11 bg-brand-orangeTint text-brand-orange">
-                {r.icon === "bike" ? (
-                  <Bike className="h-5 w-5" />
-                ) : r.icon === "run" ? (
-                  <Footprints className="h-5 w-5" />
-                ) : (
-                  <Dumbbell className="h-5 w-5" />
-                )}
+                <RoutineIcon icon={r.icon} />
               </IconDot>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[15px] font-medium text-ink">{r.title}</p>
@@ -185,22 +346,30 @@ export function ScheduleTab({
               </div>
             </div>
           ))}
-        </div>
+        </ScrollList>
+        )}
       </section>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4">
-          <div className="pb-safe w-full max-w-md rounded-t-[28px] bg-surface p-5 sm:max-w-sm sm:rounded-[28px]">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4"
+          onClick={() => setModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tambah jadwal"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-sm sm:rounded-[28px]"
+          >
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border sm:hidden" />
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-[17px] font-semibold text-ink">
-                Tambah jadwal · {selectedDay} {MONTHS[monthIdx]}
-              </h3>
+              <h3 className="text-[17px] font-semibold text-ink">Tambah agenda hari ini</h3>
               <button
                 type="button"
                 aria-label="Tutup"
                 onClick={() => setModalOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-muted hover:text-ink"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-muted hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -211,18 +380,17 @@ export function ScheduleTab({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Contoh: Jalan santai sore"
+                aria-label="Nama agenda"
                 className={inputClass}
               />
-              <input
-                type="text"
-                value={timeLabel}
-                onChange={(e) => setTimeLabel(e.target.value)}
-                placeholder="Jam (07.00)"
-                className={inputClass}
-              />
+              <div>
+                <p className="text-xs font-semibold text-ink">Jam</p>
+                <WheelTimePicker value={time} onChange={setTime} title="Jam agenda" />
+              </div>
               <select
                 value={agent}
                 onChange={(e) => setAgent(e.target.value as AgentDomain)}
+                aria-label="Kategori"
                 className={inputClass}
               >
                 <option value="fitness">Fitness AI</option>

@@ -31,13 +31,11 @@ function AgentIcon({ domain }: { domain: AgentDomain }) {
 export function DeliberationScreen({
   messages,
   isDeliberating,
-  providerSummary,
   onStartDeliberation,
   onViewSummary,
 }: {
   messages: DeliberationMessage[];
   isDeliberating: boolean;
-  providerSummary: string | null;
   onStartDeliberation: () => void;
   onViewSummary: () => void;
 }) {
@@ -50,7 +48,7 @@ export function DeliberationScreen({
   }, [messages.length, isDeliberating, onStartDeliberation]);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-5">
+    <div className="mx-auto screen-pad flex min-h-dvh w-full max-w-md flex-col pb-0">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-brand-orange" />
@@ -71,15 +69,6 @@ export function DeliberationScreen({
         <h1 className="mt-1 text-[22px] font-bold leading-7 tracking-tight text-ink">
           Lima pendamping AI sedang menyusun rencanamu
         </h1>
-        <p className="mt-1 text-xs leading-5 text-muted">
-          Medical AI memeriksa lebih dulu, lalu empat agen lain memberi usulan dalam batas
-          aman itu. Coordinator merangkum hasilnya.
-        </p>
-        {providerSummary && (
-          <p className="mt-2 inline-block rounded-full bg-surface px-3 py-1 text-[11px] font-medium text-muted shadow-card">
-            Sumber: {providerSummary}
-          </p>
-        )}
       </header>
 
       
@@ -87,7 +76,8 @@ export function DeliberationScreen({
       <div className="relative mt-3 flex flex-col gap-3">
         {messages.map((msg, idx) => {
           const meta = AGENT_META[msg.agent];
-          const isMedical = msg.agent === "medical";
+          const unavailable = msg.unavailable === true;
+          const isMedical = msg.agent === "medical" && !unavailable;
           const isCoordinator = msg.agent === "coordinator";
           return (
             <div key={idx} className="flex items-start gap-2.5">
@@ -98,15 +88,17 @@ export function DeliberationScreen({
               </div>
               <div
                 className={`flex-1 rounded-[20px] p-3.5 shadow-card ${
-                  isMedical
-                    ? "bg-brand-redTint"
-                    : isCoordinator
-                      ? "bg-brand-blueTint"
-                      : "bg-surface"
+                  unavailable
+                    ? "bg-canvas ring-1 ring-border"
+                    : isMedical
+                      ? "bg-brand-redTint"
+                      : isCoordinator
+                        ? "bg-brand-blueTint"
+                        : "bg-surface"
                 }`}
               >
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className={`text-sm font-bold ${meta.textClass}`}>
+                  <span className={`text-sm font-bold ${unavailable ? "text-muted" : meta.textClass}`}>
                     {meta.fullName}
                   </span>
                   {isMedical ? (
@@ -117,7 +109,13 @@ export function DeliberationScreen({
                     <span className="text-[11px] text-muted">{msg.tag}</span>
                   )}
                 </div>
-                <p className="text-xs leading-relaxed text-ink">{msg.message}</p>
+                <p
+                  className={`break-words text-[13px] leading-relaxed ${
+                    unavailable ? "italic text-muted" : "text-ink"
+                  }`}
+                >
+                  {msg.message}
+                </p>
                 {showDetails && msg.fullRationale && (
                   <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-canvas p-2.5 font-sans text-[11px] leading-relaxed text-muted">
                     {msg.fullRationale}
@@ -129,16 +127,19 @@ export function DeliberationScreen({
         })}
       </div>
 
-      <div className="mt-6 flex flex-col gap-2.5">
+      <MedicalDisclaimer className="mt-6" />
+
+      {/* Tombol menempel di bawah layar agar selalu terjangkau ibu jari */}
+      <div className="sticky bottom-0 -mx-4 mt-auto bg-canvas/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <button
           type="button"
           onClick={onViewSummary}
-          className="flex h-12 w-full items-center justify-center rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
+          disabled={isDeliberating}
+          className="flex h-14 w-full items-center justify-center rounded-full bg-brand-orange text-[15px] font-semibold text-white active:bg-brand-orangeDark disabled:opacity-60"
         >
           Lihat kesimpulan
         </button>
       </div>
-      <MedicalDisclaimer className="mt-4" />
     </div>
   );
 }

@@ -1,7 +1,9 @@
+import { buildLocalWeekly, parseWeekly } from "./schedule";
 import type {
   AgendaItem,
   AiPlan,
-  RecommendedMeal,
+  MealSuggestion,
+  PlanKeywordField,
   UserProfile,
   WeightEntry,
 } from "../types/habitfit";
@@ -20,7 +22,7 @@ export function dateLabel(date: Date = new Date()): string {
   return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
 }
 
-/** UUID untuk id baris. Supabase memakai kolom UUID, jadi id lokal juga harus UUID. */
+/** Id unik untuk baris data lokal (UUID). */
 export function newId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -58,29 +60,6 @@ export function estimateTargetCalories(profile: UserProfile): number {
 
 export function estimateTargetProtein(profile: UserProfile): number {
   return Math.round(profile.weightKg * 1.4);
-}
-
-export const RECOMMENDED_MEALS_CATALOG: RecommendedMeal[] = [
-  { id: "rec1", name: "Salad ayam", caloriesKcal: 320, proteinG: 28, allergens: [], contraindications: [] },
-  { id: "rec2", name: "Kentang rebus + dada ayam", caloriesKcal: 400, proteinG: 35, allergens: [], contraindications: [] },
-  { id: "rec3", name: "Ayam panggang + sayur rebus", caloriesKcal: 390, proteinG: 34, allergens: [], contraindications: [] },
-  { id: "rec4", name: "Tahu kukus + sambal tomat", caloriesKcal: 180, proteinG: 14, isSpicy: true, allergens: [], contraindications: [] },
-  { id: "rec5", name: "Gado-gado bumbu kacang", caloriesKcal: 420, proteinG: 18, isSpicy: true, allergens: ["Kacang"], contraindications: ["Maag"] },
-  { id: "rec6", name: "Udang saus padang", caloriesKcal: 360, proteinG: 29, isSpicy: true, allergens: ["Seafood"], contraindications: ["Maag"] },
-  { id: "rec7", name: "Pepes ikan kembung", caloriesKcal: 310, proteinG: 27, allergens: ["Seafood"], contraindications: [] },
-];
-
-export function filterSafeMeals(
-  catalog: RecommendedMeal[],
-  profile: Pick<UserProfile, "foodAllergies" | "medicalHistory">
-): RecommendedMeal[] {
-  const allergies = new Set(profile.foodAllergies.map((a) => a.toLowerCase()));
-  const conditions = new Set(profile.medicalHistory.map((m) => m.toLowerCase()));
-  return catalog.filter((meal) => {
-    const hasAllergy = meal.allergens.some((a) => allergies.has(a.toLowerCase()));
-    const hasContra = meal.contraindications.some((c) => conditions.has(c.toLowerCase()));
-    return !hasAllergy && !hasContra;
-  });
 }
 
 function addDays(iso: string, days: number): string {
@@ -152,6 +131,18 @@ export function buildLocalPlan(profile: UserProfile, sourceNote?: string): AiPla
     questions: [],
     safetyNotes,
     adjustments: [],
+    keywords: {
+      nutrition: "Piring seimbang, 3x makan",
+      safety:
+        profile.foodAllergies.length > 0
+          ? keyPhrase(`Hindari ${profile.foodAllergies.join(", ")}`, 5)
+          : "Menu disaring profil",
+      movement: "Jalan atau jogging 30 menit",
+      habit: "Air 8 gelas, tidur awal",
+      progress: "Timbang tiap minggu",
+    },
+    weekly: buildLocalWeekly(profile),
+    meals: [],
     generatedAt: new Date().toISOString(),
   };
 }
@@ -169,7 +160,7 @@ export function buildAgendaFromPlan(plan: AiPlan, profile: UserProfile): AgendaI
       id: newId(),
       timeLabel: mealSlots[i],
       title,
-      subtitle: `Nutrisi · ${origin}`,
+      subtitle: `Nutrisi Â· ${origin}`,
       agent: "nutrition",
       isCompleted: false,
       source: "plan",
@@ -180,7 +171,7 @@ export function buildAgendaFromPlan(plan: AiPlan, profile: UserProfile): AgendaI
       id: newId(),
       timeLabel: i === 0 ? workoutTime : "16.00",
       title,
-      subtitle: `Aktivitas · ${origin}`,
+      subtitle: `Aktivitas Â· ${origin}`,
       agent: "fitness",
       isCompleted: false,
       source: "plan",
@@ -191,13 +182,111 @@ export function buildAgendaFromPlan(plan: AiPlan, profile: UserProfile): AgendaI
       id: newId(),
       timeLabel: habitSlots[i],
       title,
-      subtitle: `Kebiasaan · ${origin}`,
+      subtitle: `Kebiasaan Â· ${origin}`,
       agent: "behavioral",
       isCompleted: false,
       source: "plan",
     })
   );
   return items.sort((a, b) => a.timeLabel.localeCompare(b.timeLabel));
+}
+
+/** Kalimat pertama saja, dipotong di batas kata bila terlalu panjang. Cadangan di sisi klien. */
+export function oneSentence(text: string, maxChars = 140): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const first = flat.split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/)[0] ?? flat;
+  if (first.length <= maxChars) return first;
+  const cut = first.slice(0, maxChars - 1).replace(/\s+\S*$/, "").replace(/[,;:\-–\s]+$/, "");
+  return `${cut}…`;
+}
+
+const FILLER_START =
+  /^(?:lakukan|usahakan|pastikan|sebaiknya|disarankan|cobalah|coba|mulailah|mulai|anda|kamu)\s+/i;
+const TRAILING_FILLER = /\s+(?:dan|atau|di|ke|yang|dengan|pada|untuk|dari|agar|serta)$/i;
+
+/**
+ * Ringkas kalimat menjadi frasa kunci pendek. Dipakai sebagai cadangan bila model tidak
+ * mengirim `keywords`. Kata kunci dari model tetap diutamakan.
+ */
+export function keyPhrase(text: string, maxWords = 5): string {
+  let phrase = oneSentence(text, 200)
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[.!?]+$/, "")
+    .trim();
+  phrase = phrase.replace(FILLER_START, "");
+  const firstClause = phrase.split(/[,;:–—]|\s+(?:lalu|agar|supaya|karena)\s+/i)[0].trim();
+  if (firstClause.split(/\s+/).length >= 2) phrase = firstClause;
+  let words = phrase.split(/\s+/).filter(Boolean).slice(0, maxWords).join(" ");
+  words = words.replace(TRAILING_FILLER, "").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
+}
+
+/** Potong teks di batas kata dengan elipsis. Pagar terakhir agar tidak ada teks AI yang membanjiri layar. */
+export function clipText(text: string, maxChars = 40): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= maxChars) return flat;
+  return flat.slice(0, maxChars - 1).replace(/\s+\S*$/, "").replace(/[,;:\-–\s]+$/, "") + "…";
+}
+
+/** Ringkas daftar koreksi penjaga keamanan menjadi beberapa kata. */
+export function summarizeAdjustments(adjustments: string[]): string {
+  const labels = new Set<string>();
+  for (const item of adjustments) {
+    if (/kalori/i.test(item)) labels.add("Kalori disesuaikan");
+    else if (/protein/i.test(item)) labels.add("Protein disesuaikan");
+    else if (/menu/i.test(item)) labels.add("Menu beralergen dihapus");
+    else labels.add("Rencana disesuaikan");
+  }
+  return [...labels].join(" · ");
+}
+
+const KEYWORD_FIELDS: PlanKeywordField[] = ["nutrition", "safety", "movement", "habit", "progress"];
+
+function parseKeywords(value: unknown): AiPlan["keywords"] {
+  const result: AiPlan["keywords"] = {};
+  if (!value || typeof value !== "object") return result;
+  for (const field of KEYWORD_FIELDS) {
+    const entry = (value as Record<string, unknown>)[field];
+    if (typeof entry === "string" && entry.trim()) result[field] = keyPhrase(entry, 5);
+  }
+  return result;
+}
+
+const KEYWORD_SOURCE: Record<PlanKeywordField, (plan: AiPlan) => string | undefined> = {
+  nutrition: (plan) => plan.nutrition[0],
+  safety: (plan) => plan.safetyNotes[0],
+  movement: (plan) => plan.movement[0],
+  habit: (plan) => plan.habit[0],
+  progress: (plan) => plan.tracking[0],
+};
+
+/** Kata kunci untuk satu area: dari model bila ada, kalau tidak diringkas dari teks panjangnya. */
+export function planKeyword(plan: AiPlan, field: PlanKeywordField): string {
+  const fromModel = plan.keywords[field];
+  if (fromModel) return fromModel;
+  const source = KEYWORD_SOURCE[field](plan);
+  return source ? keyPhrase(source, 5) : "";
+}
+
+/** Petakan `meal_suggestions` dari backend (sudah disaring alergen di server). */
+function parseMeals(raw: unknown): MealSuggestion[] {
+  if (!Array.isArray(raw)) return [];
+  const meals: MealSuggestion[] = [];
+  raw.forEach((entry) => {
+    if (!entry || typeof entry !== "object") return;
+    const item = entry as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    const kcal = Number(item.calories_kcal);
+    const protein = Number(item.protein_g);
+    if (!name || !Number.isFinite(kcal) || kcal <= 0) return;
+    meals.push({
+      id: newId(),
+      name,
+      caloriesKcal: Math.round(kcal),
+      proteinG: Number.isFinite(protein) && protein > 0 ? Math.round(protein * 10) / 10 : 0,
+    });
+  });
+  return meals.slice(0, 5);
 }
 
 function strings(value: unknown, limit = 6): string[] {
@@ -219,6 +308,9 @@ export function parseAiPlan(raw: Record<string, unknown>): AiPlan | null {
     questions: strings(raw.questions, 3),
     safetyNotes: strings(raw.safety_notes),
     adjustments: strings(raw.safety_adjustments),
+    keywords: parseKeywords(raw.keywords),
+    weekly: parseWeekly(raw.weekly_schedule),
+    meals: parseMeals(raw.meal_suggestions),
     generatedAt: new Date().toISOString(),
   };
   const hasContent = plan.nutrition.length + plan.movement.length + plan.habit.length > 0;

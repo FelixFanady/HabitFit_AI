@@ -42,3 +42,7 @@ Thumbs.db
 *.iml
 .vscode/
 .kiro/settings/cli.json
+
+# Database akun lokal (SQLite)
+data/
+*.db

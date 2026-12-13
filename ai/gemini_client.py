@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import random
+import time
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -19,9 +21,12 @@ GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 class GeminiError(RuntimeError):
     """Raised when Google Gemini API fails or is not configured."""
 
-    def __init__(self, message: str, *, retryable: bool = False) -> None:
+    def __init__(
+        self, message: str, *, retryable: bool = False, retry_after: float | None = None
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -30,6 +35,13 @@ class GeminiResponse:
 
     content: str
     model_used: str
+
+
+def _int_env(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name, str(default))))
+    except ValueError:
+        return default
 
 
 def _is_placeholder(value: str) -> bool:
@@ -46,6 +58,12 @@ class GeminiClient:
         default_model: str = "gemini-2.5-flash",
         vision_model: str = "gemini-2.5-flash",
         timeout_seconds: int = 30,
+        *,
+        max_attempts: int = 3,
+        retry_base_seconds: float = 1.0,
+        fallback_models: tuple[str, ...] = (),
+        total_deadline_seconds: float = 45.0,
+        sleep=time.sleep,
     ) -> None:
         if _is_placeholder(api_key):
             raise GeminiError(
@@ -56,6 +74,11 @@ class GeminiClient:
         self.default_model = default_model.strip() or "gemini-2.5-flash"
         self.vision_model = vision_model.strip() or self.default_model
         self.timeout_seconds = max(1, timeout_seconds)
+        self.max_attempts = max(1, max_attempts)
+        self.retry_base_seconds = max(0.0, retry_base_seconds)
+        self.fallback_models = tuple(m.strip() for m in fallback_models if m.strip())
+        self.total_deadline_seconds = max(1.0, total_deadline_seconds)
+        self._sleep = sleep
 
     @classmethod
     def from_environment(cls) -> "GeminiClient":
@@ -70,9 +93,46 @@ class GeminiClient:
             default_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
             vision_model=os.getenv("GEMINI_VISION_MODEL", "gemini-2.5-flash"),
             timeout_seconds=timeout,
+            max_attempts=_int_env("GEMINI_MAX_ATTEMPTS", 3),
+            retry_base_seconds=float(os.getenv("GEMINI_RETRY_BASE_SECONDS", "1.0") or 1.0),
+            fallback_models=tuple(
+                os.getenv("GEMINI_FALLBACK_MODELS", "gemini-2.5-flash-lite,gemini-2.5-flash").split(",")
+            ),
         )
 
     def _post_generate_content(
+        self,
+        *,
+        model: str,
+        payload: dict[str, Any],
+    ) -> GeminiResponse:
+        """Kirim permintaan dengan retry (backoff) dan model cadangan bila Gemini sedang sibuk.
+
+        Error sementara (503 "high demand", 429, timeout, jaringan) dicoba ulang. Bila model
+        utama tetap gagal, model cadangan dicoba. Error permanen (400/401/403) langsung dilempar.
+        """
+        started = time.monotonic()
+        candidates = [model] + [m for m in self.fallback_models if m != model]
+        last_error: GeminiError | None = None
+        for candidate in candidates:
+            for attempt in range(self.max_attempts):
+                try:
+                    return self._post_once(model=candidate, payload=payload)
+                except GeminiError as error:
+                    last_error = error
+                    if not error.retryable:
+                        raise
+                    if time.monotonic() - started >= self.total_deadline_seconds:
+                        raise
+                    if attempt + 1 < self.max_attempts:
+                        delay = error.retry_after
+                        if delay is None:
+                            delay = self.retry_base_seconds * (2**attempt) + random.uniform(0, 0.4)
+                        self._sleep(min(8.0, max(0.0, delay)))
+        assert last_error is not None
+        raise last_error
+
+    def _post_once(
         self,
         *,
         model: str,
@@ -92,8 +152,15 @@ class GeminiClient:
         except HTTPError as error:
             details = error.read().decode("utf-8", errors="replace")[:500]
             retryable = error.code in {408, 409, 429} or error.code >= 500
+            retry_after: float | None = None
+            try:
+                retry_after = float(error.headers.get("Retry-After", ""))
+            except (TypeError, ValueError, AttributeError):
+                retry_after = None
             raise GeminiError(
-                f"Gemini HTTP {error.code}: {details}", retryable=retryable
+                f"Gemini HTTP {error.code}: {details}",
+                retryable=retryable,
+                retry_after=retry_after,
             ) from error
         except URLError as error:
             raise GeminiError(

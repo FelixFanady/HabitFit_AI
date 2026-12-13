@@ -68,7 +68,7 @@ describe("pemetaan error", () => {
 
   it("pesan menyebut penyebab, bukan selalu API key", () => {
     expect(describeApiError("network")).not.toMatch(/API key/i);
-    expect(describeApiError("unauthorized")).toMatch(/sesi/i);
+    expect(describeApiError("unauthorized")).toMatch(/masuk lagi/i);
   });
 });
 
@@ -76,11 +76,11 @@ describe("runMultiAgentConsultation", () => {
   it("mengirim token Bearer dan mengembalikan data", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ summary: "ok" }) });
     vi.stubGlobal("fetch", fetchMock);
-    const result = await runMultiAgentConsultation(profile, { token: "jwt-123", consent: true });
+    const result = await runMultiAgentConsultation(profile, { token: "token-123", consent: true });
     expect(result).toEqual({ ok: true, data: { summary: "ok" } });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/v1/ai/consult");
-    expect(init.headers.Authorization).toBe("Bearer jwt-123");
+    expect(init.headers.Authorization).toBe("Bearer token-123");
   });
 
   it("melaporkan 401 sebagai unauthorized, bukan hasil kosong", async () => {

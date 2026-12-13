@@ -1,0 +1,220 @@
+import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NutritionTab, mealTypeForHour } from "./NutritionTab";
+import type { AiPlan, FoodVisionResult, MealSuggestion, UserProfile } from "../../types/habitfit";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const profile: UserProfile = {
+  displayName: "Uji",
+  email: "",
+  sex: "male",
+  age: 22,
+  heightCm: 170,
+  weightKg: 72,
+  targetWeightKg: 66,
+  foodAllergies: [],
+  medicalHistory: [],
+  dietPreference: "Bebas",
+  activityLevel: "Sedang",
+  wakeTime: "05:30",
+  busiestTime: "Siang",
+  goal: "Tetap bugar",
+};
+
+const plan: AiPlan = {
+  source: "ai",
+  summary: "ok",
+  nutrition: [],
+  movement: [],
+  habit: [],
+  tracking: [],
+  questions: [],
+  safetyNotes: [],
+  adjustments: [],
+  keywords: {},
+  weekly: [],
+  meals: [],
+  generatedAt: "2026-12-13T00:00:00Z",
+};
+
+const meals: MealSuggestion[] = [
+  { id: "m1", name: "Pepes tahu jamur", caloriesKcal: 210, proteinG: 16 },
+  { id: "m2", name: "Ayam kukus sayur", caloriesKcal: 340, proteinG: 32 },
+];
+
+let container: HTMLDivElement;
+let root: Root;
+const onAddMeal = vi.fn();
+const onScanPhoto = vi.fn();
+const onReplan = vi.fn();
+
+function render(props: Partial<{ suggestedMeals: MealSuggestion[]; aiPlan: AiPlan | null }> = {}) {
+  act(() =>
+    root.render(
+      <NutritionTab
+        profile={profile}
+        aiPlan={props.aiPlan === undefined ? plan : props.aiPlan}
+        targetCalories={2000}
+        consumedCalories={500}
+        targetProteinG={90}
+        consumedProtein={30}
+        loggedMeals={[]}
+        suggestedMeals={props.suggestedMeals ?? meals}
+        onAddMeal={onAddMeal}
+        onRemoveMeal={() => undefined}
+        onScanPhoto={onScanPhoto}
+        onOpenProfile={() => undefined}
+        onReplan={onReplan}
+      />
+    )
+  );
+}
+
+const click = (el: Element) => act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+const byText = (text: string) =>
+  Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.trim().includes(text))!;
+
+function typeInto(selector: string, value: string) {
+  const input = container.querySelector(selector) as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  onAddMeal.mockReset();
+  onScanPhoto.mockReset();
+  onReplan.mockReset();
+  URL.createObjectURL = () => "blob:uji";
+  URL.revokeObjectURL = () => undefined;
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+describe("Nutrisi: saran menu dari Nutrition AI", () => {
+  it("menampilkan menu dari jawaban AI dan tidak ada kartu Kalori per menu", () => {
+    render();
+    expect(container.textContent).toContain("Pepes tahu jamur");
+    expect(container.textContent).toContain("Ayam kukus sayur");
+    expect(container.textContent).not.toContain("Kalori per menu");
+  });
+
+  it("tanpa jawaban AI tidak ada menu tetap, hanya ajakan menyusun rencana", () => {
+    render({ suggestedMeals: [], aiPlan: null });
+    expect(container.textContent).not.toContain("Salad ayam");
+    click(byText("Susun rencana"));
+    expect(onReplan).toHaveBeenCalledOnce();
+  });
+
+  it("mencatat menu saran dengan asal 'suggestion'", () => {
+    render();
+    click(container.querySelector('[aria-label="Catat Pepes tahu jamur"]')!);
+    expect(onAddMeal).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Pepes tahu jamur", caloriesKcal: 210, origin: "suggestion" })
+    );
+  });
+
+  it("tip protein memakai menu AI dengan protein tertinggi", () => {
+    render();
+    expect(container.textContent).toContain("Ayam kukus sayur (32 g)");
+  });
+});
+
+describe("Nutrisi: tambah manual", () => {
+  it("menampilkan galat bila nama dan kalori kosong", () => {
+    render();
+    click(byText("Tambah manual"));
+    click(byText("Simpan makanan"));
+    expect(container.textContent).toContain("Isi nama makanan.");
+    expect(container.textContent).toContain("Isi kalori");
+    expect(onAddMeal).not.toHaveBeenCalled();
+  });
+
+  it("menyimpan makanan lengkap dengan waktu makan dan gizi", () => {
+    render();
+    click(byText("Tambah manual"));
+    typeInto("#meal-name", "  Nasi tim ayam ");
+    click(byText("Makan malam"));
+    typeInto("#meal-kcal", "380");
+    typeInto("#meal-protein", "24,5");
+    typeInto("#meal-carbs", "46");
+    click(byText("Simpan makanan"));
+    expect(onAddMeal).toHaveBeenCalledWith({
+      name: "Nasi tim ayam",
+      caloriesKcal: 380,
+      proteinG: 24.5,
+      carbsG: 46,
+      fatG: undefined,
+      safetyStatus: "safe",
+      mealType: "Makan malam",
+      origin: "manual",
+    });
+  });
+});
+
+describe("Nutrisi: scan foto", () => {
+  function pickFile(file: File) {
+    const input = container.querySelector('input[aria-label="Pilih foto makanan dari galeri"]') as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    return act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  it("menampilkan hasil scan lengkap dan mencatatnya", async () => {
+    const result: FoodVisionResult = {
+      food_name: "Gado-gado",
+      calories_kcal: 420,
+      protein_g: 18,
+      carbs_g: 40,
+      fat_g: 20,
+      is_safe: false,
+      medical_safety_status: "veto",
+      medical_warning: "Mengandung kacang.",
+      detected_ingredients: ["tahu", "bumbu kacang"],
+    };
+    onScanPhoto.mockResolvedValue(result);
+    render();
+    await pickFile(new File(["x"], "makan.jpg", { type: "image/jpeg" }));
+    const text = container.textContent ?? "";
+    expect(text).toContain("Gado-gado");
+    expect(text).toContain("Tidak disarankan");
+    expect(text).toContain("Mengandung kacang.");
+    expect(text).toContain("bumbu kacang");
+    click(byText("Catat hari ini"));
+    expect(onAddMeal).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Gado-gado", safetyStatus: "veto", origin: "scan", carbsG: 40, fatG: 20 })
+    );
+  });
+
+  it("menampilkan galat yang jelas bila analisis gagal", async () => {
+    onScanPhoto.mockRejectedValue(new Error("Server tidak terjangkau"));
+    render();
+    await pickFile(new File(["x"], "makan.jpg", { type: "image/jpeg" }));
+    expect(container.textContent).toContain("Server tidak terjangkau");
+    expect(container.textContent).toContain("Tambah manual");
+  });
+
+  it("menolak file yang bukan gambar tanpa memanggil AI", async () => {
+    render();
+    await pickFile(new File(["x"], "dokumen.pdf", { type: "application/pdf" }));
+    expect(onScanPhoto).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("File harus berupa gambar");
+  });
+});
+
+describe("mealTypeForHour", () => {
+  it("memetakan jam ke waktu makan", () => {
+    expect([7, 12, 16, 20].map(mealTypeForHour)).toEqual(["Sarapan", "Makan siang", "Camilan", "Makan malam"]);
+  });
+});

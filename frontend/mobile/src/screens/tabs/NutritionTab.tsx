@@ -1,105 +1,145 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Camera,
   CheckCircle2,
-  Info,
+  Image as ImageIcon,
   Leaf,
+  Loader2,
   Plus,
-  Shield,
+  ShieldAlert,
+  Sparkles,
   Trash2,
   Utensils,
   X,
 } from "lucide-react";
-import { CalorieRingSvg, FlatCard, IconDot, SectionTitle } from "../../components/ui";
+import { CalorieRingSvg, FlatCard, IconDot, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import type {
+  AiPlan,
   FoodVisionResult,
   MealLog,
-  RecommendedMeal,
+  MealSuggestion,
+  MealType,
   UserProfile,
 } from "../../types/habitfit";
 
-const inputClass =
-  "h-12 w-full rounded-2xl bg-canvas px-4 text-sm text-ink outline-none ring-1 ring-transparent focus:ring-brand-orange";
+const MEAL_TYPES: MealType[] = ["Sarapan", "Makan siang", "Makan malam", "Camilan"];
+
+export function mealTypeForHour(hour: number): MealType {
+  if (hour < 10) return "Sarapan";
+  if (hour < 15) return "Makan siang";
+  if (hour < 18) return "Camilan";
+  return "Makan malam";
+}
+
+const SCAN_STEPS = [
+  "Mengenali makanan...",
+  "Menghitung kalori dan gizi...",
+  "Memeriksa alergi dan kondisimu...",
+];
+
+const SAFETY_STYLE = {
+  safe: { label: "Aman untukmu", box: "bg-brand-greenTint text-brand-green", Icon: CheckCircle2 },
+  caution: { label: "Perlu hati-hati", box: "bg-brand-orangeTint text-brand-orangeDark", Icon: AlertTriangle },
+  veto: { label: "Tidak disarankan", box: "bg-brand-redTint text-brand-red", Icon: ShieldAlert },
+} as const;
+
+type MealInput = Omit<MealLog, "id" | "loggedDate">;
 
 export function NutritionTab({
   profile,
+  aiPlan,
   targetCalories,
   consumedCalories,
   targetProteinG,
   consumedProtein,
   loggedMeals,
-  safeRecommendedMeals,
-  filteredOutMealsCount,
+  suggestedMeals,
   onAddMeal,
   onRemoveMeal,
   onScanPhoto,
   onOpenProfile,
+  onReplan,
 }: {
   profile: UserProfile;
+  aiPlan: AiPlan | null;
   targetCalories: number;
   consumedCalories: number;
   targetProteinG: number;
   consumedProtein: number;
   loggedMeals: MealLog[];
-  safeRecommendedMeals: RecommendedMeal[];
-  filteredOutMealsCount: number;
-  onAddMeal: (meal: Omit<MealLog, "id" | "loggedDate">) => void;
+  suggestedMeals: MealSuggestion[];
+  onAddMeal: (meal: MealInput) => void;
   onRemoveMeal: (id: string) => void;
   onScanPhoto: (file: File) => Promise<FoodVisionResult>;
   onOpenProfile: () => void;
+  onReplan: () => void;
 }) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraRef = useRef<HTMLInputElement | null>(null);
+  const galleryRef = useRef<HTMLInputElement | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [scanStep, setScanStep] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [visionResult, setVisionResult] = useState<FoodVisionResult | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
-
-  const [manualName, setManualName] = useState("");
-  const [manualCal, setManualCal] = useState("350");
-  const [manualProt, setManualProt] = useState("20");
+  const [manualOpen, setManualOpen] = useState(false);
 
   const calPct =
     targetCalories > 0 ? Math.min(100, Math.round((consumedCalories / targetCalories) * 100)) : 0;
   const protPct =
     targetProteinG > 0 ? Math.min(100, Math.round((consumedProtein / targetProteinG) * 100)) : 0;
   const proteinGap = Math.max(0, Math.round(targetProteinG - consumedProtein));
-  const topProteinPick = [...safeRecommendedMeals].sort((a, b) => b.proteinG - a.proteinG)[0];
+  const topProteinPick = [...suggestedMeals].sort((a, b) => b.proteinG - a.proteinG)[0];
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Ganti teks langkah selama analisis agar pengguna tahu proses sedang berjalan.
+  useEffect(() => {
+    if (!scanning) return;
+    setScanStep(0);
+    const timer = setInterval(() => setScanStep((s) => Math.min(s + 1, SCAN_STEPS.length - 1)), 1800);
+    return () => clearInterval(timer);
+  }, [scanning]);
+
+  // Bebaskan URL pratinjau saat diganti atau komponen ditutup.
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    setScanning(true);
+    if (!file.type.startsWith("image/")) {
+      setScanError("File harus berupa gambar.");
+      return;
+    }
     setScanError(null);
+    setVisionResult(null);
+    setPreviewUrl(URL.createObjectURL(file));
+    setScanning(true);
     try {
-      const res = await onScanPhoto(file);
-      setVisionResult(res);
+      setVisionResult(await onScanPhoto(file));
     } catch (error) {
       setScanError(error instanceof Error ? error.message : "Foto belum bisa dianalisis.");
+      setPreviewUrl(null);
     } finally {
       setScanning(false);
-      e.target.value = "";
     }
   };
 
-  const handleManualSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!manualName.trim()) return;
-    onAddMeal({
-      name: manualName.trim(),
-      caloriesKcal: Number(manualCal) || 300,
-      proteinG: Number(manualProt) || 15,
-      safetyStatus: "safe",
-    });
-    setManualName("");
-    setManualOpen(false);
+  const closeResult = () => {
+    setVisionResult(null);
+    setPreviewUrl(null);
   };
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Sapaan */}
       <div className="flex items-center justify-between">
-        <p className="text-[15px] text-ink/80">Halo, {profile.displayName}!</p>
+        <div>
+          <p className="text-[15px] text-ink/80">Halo, {profile.displayName}!</p>
+          <h1 className="text-[20px] font-semibold tracking-tight text-ink">Nutrisi</h1>
+        </div>
         <button
           type="button"
           aria-label="Profil"
@@ -110,25 +150,7 @@ export function NutritionTab({
         </button>
       </div>
 
-      <div className="flex items-center justify-between">
-        <h1 className="text-[20px] font-semibold tracking-tight text-ink">Ringkasan Nutrisi</h1>
-        <button
-          type="button"
-          aria-label="Info Medical AI"
-          onClick={() => setInfoOpen((v) => !v)}
-          className="text-ink/70 hover:text-ink"
-        >
-          <Info className="h-6 w-6" strokeWidth={1.6} />
-        </button>
-      </div>
-
-      {infoOpen && (
-        <p className="-mt-3 rounded-2xl bg-brand-blueTint px-4 py-3 text-[13px] text-brand-blue">
-          Menu dipantau Medical AI sesuai alergi dan kondisimu.
-        </p>
-      )}
-
-      {/* Kartu target harian */}
+      {/* Target harian */}
       <FlatCard className="p-5">
         <div className="flex items-center justify-between">
           <span className="text-[16px] font-semibold text-ink">Target harian</span>
@@ -142,65 +164,126 @@ export function NutritionTab({
             subLabel={`dari ${targetCalories} kkal`}
           />
           <div className="min-w-0 flex-1 space-y-4">
-            <Bar label="Protein" value={`${Math.round(consumedProtein)} / ${Math.round(targetProteinG)} g`} pct={protPct} color="bg-brand-blue" />
+            <Bar
+              label="Protein"
+              value={`${Math.round(consumedProtein)} / ${Math.round(targetProteinG)} g`}
+              pct={protPct}
+              color="bg-brand-blue"
+            />
             <Bar label="Kalori" value={`${calPct}%`} pct={calPct} color="bg-brand-orange" />
           </div>
         </div>
-        <div className="mt-4 flex items-start gap-3 rounded-2xl bg-brand-greenTint p-3">
-          <IconDot className="bg-surface text-brand-green">
-            <Leaf className="h-3.5 w-3.5" />
-          </IconDot>
-          <p className="text-[13px] leading-snug text-ink">
-            <span className="font-semibold text-brand-green">Nutrition AI: </span>
-            {topProteinPick
-              ? `protein masih kurang ${proteinGap} g. Pilihan aman: `
-              : `protein masih kurang ${proteinGap} g.`}
-            {topProteinPick && (
+        {proteinGap > 0 && topProteinPick && (
+          <div className="mt-4 flex items-start gap-3 rounded-2xl bg-brand-greenTint p-3">
+            <IconDot className="bg-surface text-brand-green">
+              <Leaf className="h-3.5 w-3.5" />
+            </IconDot>
+            <p className="text-[13px] leading-snug text-ink">
+              <span className="font-semibold text-brand-green">Nutrition AI: </span>
+              protein kurang {proteinGap} g. Coba{" "}
               <span className="font-semibold">
                 {topProteinPick.name} ({Math.round(topProteinPick.proteinG)} g)
               </span>
-            )}
-            .
-          </p>
-        </div>
+              .
+            </p>
+          </div>
+        )}
       </FlatCard>
 
-      {/* Kartu gelap: kalori per menu */}
-      <MealBarsCard meals={loggedMeals} targetCalories={targetCalories} />
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={handleFileChange}
-      />
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          disabled={scanning}
-          onClick={() => fileInputRef.current?.click()}
-          className="flex h-12 items-center justify-center gap-2 rounded-full bg-surface text-[13px] font-semibold text-ink shadow-card active:scale-[0.98] disabled:opacity-60"
-        >
-          <Camera className="h-4 w-4 text-brand-blue" />
-          {scanning ? "Menganalisis..." : "Scan Foto AI"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setManualOpen(true)}
-          className="flex h-12 items-center justify-center gap-2 rounded-full bg-brand-orange text-[13px] font-semibold text-white active:bg-brand-orangeDark"
-        >
-          <Plus className="h-4 w-4" />
-          Tambah Manual
-        </button>
-      </div>
-
-      {scanError && (
-        <p role="alert" className="rounded-2xl bg-brand-redTint px-4 py-3 text-[13px] text-brand-red">
-          {scanError}. Kamu tetap bisa mencatat makanan lewat Tambah Manual.
-        </p>
-      )}
+      {/* Catat makanan */}
+      <section aria-label="Catat makanan" className="rounded-[26px] bg-surface p-5 shadow-card">
+        {scanning || (previewUrl && !visionResult) ? (
+          <div role="status" aria-live="polite" className="flex items-center gap-4">
+            {previewUrl && (
+              <img
+                src={previewUrl}
+                alt="Foto makanan yang dianalisis"
+                className="h-24 w-24 shrink-0 rounded-2xl object-cover"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+                <Loader2 className="h-4 w-4 animate-spin text-brand-orange" aria-hidden />
+                Menganalisis foto
+              </p>
+              <p className="mt-1 text-[13px] text-muted">{SCAN_STEPS[scanStep]}</p>
+              <div className="mt-3 h-1.5 w-40 max-w-full overflow-hidden rounded-full bg-canvas">
+                <div
+                  className="h-full rounded-full bg-brand-orange transition-all duration-700"
+                  style={{ width: `${((scanStep + 1) / SCAN_STEPS.length) * 100}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-start gap-3">
+              <IconDot className="h-11 w-11 bg-brand-orangeTint text-brand-orange">
+                <Camera className="h-5 w-5" />
+              </IconDot>
+              <div className="min-w-0">
+                <h2 className="text-[16px] font-semibold text-ink">Scan Foto AI</h2>
+                <p className="mt-0.5 text-[13px] leading-snug text-muted">
+                  Foto makananmu, AI memperkirakan kalori dan gizi, lalu memeriksa keamanannya untukmu.
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => cameraRef.current?.click()}
+                className="flex h-12 items-center justify-center gap-2 rounded-full bg-brand-orange text-[14px] font-semibold text-white active:bg-brand-orangeDark"
+              >
+                <Camera className="h-4 w-4" aria-hidden />
+                Kamera
+              </button>
+              <button
+                type="button"
+                onClick={() => galleryRef.current?.click()}
+                className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-[14px] font-semibold text-ink active:bg-border"
+              >
+                <ImageIcon className="h-4 w-4" aria-hidden />
+                Galeri
+              </button>
+            </div>
+            <div className="my-4 flex items-center gap-3 text-[12px] text-muted">
+              <span className="h-px flex-1 bg-border" />
+              atau
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setManualOpen(true)}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-border bg-surface text-[14px] font-semibold text-ink active:bg-canvas"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              Tambah manual
+            </button>
+          </>
+        )}
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          aria-label="Ambil foto makanan"
+          onChange={handleFile}
+        />
+        <input
+          ref={galleryRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          aria-label="Pilih foto makanan dari galeri"
+          onChange={handleFile}
+        />
+        {scanError && (
+          <p role="alert" className="mt-4 rounded-2xl bg-brand-redTint px-4 py-3 text-[13px] text-brand-red">
+            {scanError}. Kamu tetap bisa mencatat lewat Tambah manual.
+          </p>
+        )}
+      </section>
 
       {/* Tercatat */}
       <section className="flex flex-col gap-3">
@@ -211,195 +294,433 @@ export function NutritionTab({
           </p>
         )}
         <div className="flex flex-col gap-2.5">
-          {loggedMeals.map((meal) => (
-            <div
-              key={meal.id}
-              className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
-            >
-              <IconDot className="h-10 w-10 bg-brand-orangeTint text-brand-orange">
-                <Utensils className="h-[18px] w-[18px]" />
-              </IconDot>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-medium text-ink">{meal.name}</p>
-                <p className="text-[13px] text-muted">
-                  {meal.caloriesKcal} kkal · protein {Math.round(meal.proteinG)} g
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label={`Hapus ${meal.name}`}
-                onClick={() => onRemoveMeal(meal.id)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-canvas text-muted hover:text-brand-red"
+          {loggedMeals.map((meal) => {
+            const safety = SAFETY_STYLE[meal.safetyStatus];
+            return (
+              <div
+                key={meal.id}
+                className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
               >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {filteredOutMealsCount > 0 && (
-        <div className="flex items-center gap-3 rounded-[22px] bg-brand-redTint p-4">
-          <IconDot className="h-10 w-10 bg-surface text-brand-red">
-            <Shield className="h-5 w-5" />
-          </IconDot>
-          <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-brand-red">
-              {filteredOutMealsCount} menu disembunyikan Medical AI
-            </p>
-            <p className="truncate text-[12px] text-muted">
-              Disaring karena{" "}
-              {profile.medicalHistory.join(", ").toLowerCase() || "kondisi"} & alergi{" "}
-              {profile.foodAllergies.join("/").toLowerCase() || "-"}.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Rekomendasi */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold tracking-tight text-ink">Disarankan</h2>
-          <span className="inline-flex items-center gap-1 rounded-full bg-brand-greenTint px-2.5 py-1 text-[11px] font-semibold text-brand-green">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Aman untukmu
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {safeRecommendedMeals.map((rec) => (
-            <div key={rec.id} className="flex flex-col rounded-[22px] bg-surface p-4 shadow-card">
-              <div className="flex items-start justify-between gap-2">
-                <p className="line-clamp-2 text-[14px] font-medium leading-snug text-ink">
-                  {rec.name}
-                </p>
-                {rec.isSpicy && (
-                  <span className="shrink-0 rounded-full bg-brand-orangeTint px-2 py-0.5 text-[10px] font-semibold text-brand-orangeDark">
-                    Pedas
-                  </span>
-                )}
-              </div>
-              <div className="mt-3 flex items-end justify-between">
-                <div>
-                  <p className="tabular-nums text-[18px] font-semibold leading-none text-ink">
-                    {rec.caloriesKcal}
-                    <span className="ml-1 text-[11px] font-normal text-muted">kkal</span>
+                <IconDot className="h-10 w-10 bg-brand-orangeTint text-brand-orange">
+                  <Utensils className="h-[18px] w-[18px]" />
+                </IconDot>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-medium text-ink">{meal.name}</p>
+                  <p className="text-[13px] text-muted">
+                    {[meal.mealType, `${meal.caloriesKcal} kkal`, `P ${Math.round(meal.proteinG)} g`]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
-                  <p className="mt-1 text-[12px] text-muted">
-                    Protein {Math.round(rec.proteinG)} g
-                  </p>
+                  {meal.safetyStatus !== "safe" && (
+                    <span
+                      className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${safety.box}`}
+                    >
+                      <safety.Icon className="h-3 w-3" aria-hidden />
+                      {safety.label}
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
-                  aria-label={`Tambah ${rec.name}`}
-                  onClick={() =>
-                    onAddMeal({
-                      name: rec.name,
-                      caloriesKcal: rec.caloriesKcal,
-                      proteinG: rec.proteinG,
-                      safetyStatus: "safe",
-                    })
-                  }
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange text-white"
+                  aria-label={`Hapus ${meal.name}`}
+                  onClick={() => onRemoveMeal(meal.id)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas text-muted hover:text-brand-red"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      {visionResult && (
-        <Sheet title="Hasil Food Vision AI" onClose={() => setVisionResult(null)}>
-          <p className="text-[18px] font-semibold text-ink">{visionResult.food_name}</p>
-          <p className="mt-1 text-[13px] text-muted">
-            {visionResult.calories_kcal} kkal · Protein {visionResult.protein_g} g
-            {visionResult.estimated_portion ? ` · ${visionResult.estimated_portion}` : ""}
-          </p>
-          <p className="mt-2 text-[11px] leading-snug text-muted">
-            Estimasi dari foto bisa meleset. Periksa kembali sebelum dicatat. Bukan saran medis.
-          </p>
-          {visionResult.medical_warning && (
-            <div
-              className={`mt-3 rounded-2xl p-3 text-[13px] ${
-                visionResult.medical_safety_status === "safe"
-                  ? "bg-brand-greenTint text-brand-green"
-                  : "bg-brand-redTint text-brand-red"
-              }`}
-            >
-              {visionResult.medical_warning}
-            </div>
+      {/* Disarankan Nutrition AI */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[18px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
+          {aiPlan?.source === "ai" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-brand-greenTint px-2.5 py-1 text-[11px] font-semibold text-brand-green">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+              Sesuai profilmu
+            </span>
           )}
-          <div className="mt-5 grid grid-cols-2 gap-3">
+        </div>
+        {suggestedMeals.length === 0 ? (
+          <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">
+            <p className="text-[13px] leading-relaxed text-muted">
+              {aiPlan?.source === "local"
+                ? "Saran menu muncul setelah konsultasi AI berhasil. Saat ini aplikasi memakai mode simulasi."
+                : "Belum ada saran menu. Susun rencana agar Nutrition AI mengusulkan menu untukmu."}
+            </p>
             <button
               type="button"
-              onClick={() => setVisionResult(null)}
-              className="h-12 rounded-full bg-canvas text-sm font-semibold text-ink"
+              onClick={onReplan}
+              className="mt-3 h-11 rounded-full bg-brand-orange px-5 text-[13px] font-semibold text-white active:bg-brand-orangeDark"
             >
-              Tutup
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onAddMeal({
-                  name: visionResult.food_name,
-                  caloriesKcal: Math.round(visionResult.calories_kcal),
-                  proteinG: Number(visionResult.protein_g) || 0,
-                  safetyStatus: visionResult.medical_safety_status,
-                });
-                setVisionResult(null);
-              }}
-              className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white"
-            >
-              Catat hari ini
+              Susun rencana
             </button>
           </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            {suggestedMeals.map((meal) => (
+              <div key={meal.id} className="flex flex-col rounded-[22px] bg-surface p-4 shadow-card">
+                <p className="line-clamp-2 min-h-[2.5rem] text-[14px] font-medium leading-snug text-ink">
+                  {meal.name}
+                </p>
+                <div className="mt-3 flex items-end justify-between">
+                  <div>
+                    <p className="tabular-nums text-[18px] font-semibold leading-none text-ink">
+                      {meal.caloriesKcal}
+                      <span className="ml-1 text-[11px] font-normal text-muted">kkal</span>
+                    </p>
+                    <p className="mt-1 text-[12px] text-muted">Protein {Math.round(meal.proteinG)} g</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Catat ${meal.name}`}
+                    onClick={() =>
+                      onAddMeal({
+                        name: meal.name,
+                        caloriesKcal: meal.caloriesKcal,
+                        proteinG: meal.proteinG,
+                        safetyStatus: "safe",
+                        mealType: mealTypeForHour(new Date().getHours()),
+                        origin: "suggestion",
+                      })
+                    }
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-orange text-white active:bg-brand-orangeDark"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <MedicalDisclaimer />
+
+      {visionResult && (
+        <Sheet title="Hasil Scan Foto AI" onClose={closeResult}>
+          <ScanResult
+            result={visionResult}
+            previewUrl={previewUrl}
+            onRetake={() => {
+              closeResult();
+              cameraRef.current?.click();
+            }}
+            onSave={() => {
+              onAddMeal({
+                name: visionResult.food_name,
+                caloriesKcal: Math.round(visionResult.calories_kcal),
+                proteinG: Number(visionResult.protein_g) || 0,
+                carbsG: Number(visionResult.carbs_g) || undefined,
+                fatG: Number(visionResult.fat_g) || undefined,
+                safetyStatus: visionResult.medical_safety_status,
+                mealType: mealTypeForHour(new Date().getHours()),
+                origin: "scan",
+              });
+              closeResult();
+            }}
+          />
         </Sheet>
       )}
 
       {manualOpen && (
-        <Sheet title="Tambah menu manual" onClose={() => setManualOpen(false)}>
-          <form onSubmit={handleManualSubmit} className="space-y-3">
-            <input
-              type="text"
-              value={manualName}
-              onChange={(e) => setManualName(e.target.value)}
-              placeholder="Nama makanan"
-              className={inputClass}
-            />
-            <input
-              type="number"
-              value={manualCal}
-              onChange={(e) => setManualCal(e.target.value)}
-              placeholder="Kalori (kkal)"
-              className={inputClass}
-            />
-            <input
-              type="number"
-              value={manualProt}
-              onChange={(e) => setManualProt(e.target.value)}
-              placeholder="Protein (g)"
-              className={inputClass}
-            />
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setManualOpen(false)}
-                className="h-12 rounded-full bg-canvas text-sm font-semibold text-ink"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white"
-              >
-                Tambah
-              </button>
-            </div>
-          </form>
+        <Sheet title="Tambah makanan" onClose={() => setManualOpen(false)}>
+          <ManualForm
+            onCancel={() => setManualOpen(false)}
+            onSubmit={(meal) => {
+              onAddMeal(meal);
+              setManualOpen(false);
+            }}
+          />
         </Sheet>
       )}
     </div>
+  );
+}
+
+function ScanResult({
+  result,
+  previewUrl,
+  onRetake,
+  onSave,
+}: {
+  result: FoodVisionResult;
+  previewUrl: string | null;
+  onRetake: () => void;
+  onSave: () => void;
+}) {
+  const safety = SAFETY_STYLE[result.medical_safety_status] ?? SAFETY_STYLE.caution;
+  const ingredients = (result.detected_ingredients ?? []).slice(0, 8);
+  return (
+    <div>
+      {previewUrl && (
+        <img
+          src={previewUrl}
+          alt={result.food_name}
+          className="h-40 w-full rounded-2xl object-cover"
+        />
+      )}
+      <p className="mt-4 text-[19px] font-semibold leading-tight text-ink">{result.food_name}</p>
+      {result.estimated_portion && (
+        <p className="mt-0.5 text-[13px] text-muted">Porsi: {result.estimated_portion}</p>
+      )}
+
+      <div className="mt-4 rounded-2xl bg-canvas p-4">
+        <p className="tabular-nums text-[34px] font-bold leading-none text-ink">
+          {Math.round(result.calories_kcal)}
+          <span className="ml-1.5 text-[14px] font-medium text-muted">kkal</span>
+        </p>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <Macro label="Protein" value={result.protein_g} />
+          <Macro label="Karbo" value={result.carbs_g} />
+          <Macro label="Lemak" value={result.fat_g} />
+        </div>
+      </div>
+
+      <div className={`mt-3 flex items-start gap-2.5 rounded-2xl p-3 text-[13px] ${safety.box}`}>
+        <safety.Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <div>
+          <p className="font-semibold">{safety.label}</p>
+          {result.medical_warning && <p className="mt-0.5 leading-snug">{result.medical_warning}</p>}
+        </div>
+      </div>
+
+      {ingredients.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {ingredients.map((item) => (
+            <span key={item} className="rounded-full bg-canvas px-2.5 py-1 text-[11px] font-medium text-muted">
+              {item}
+            </span>
+          ))}
+        </div>
+      )}
+      {result.nutrition_note && (
+        <p className="mt-3 text-[12px] leading-snug text-muted">{result.nutrition_note}</p>
+      )}
+      <p className="mt-3 text-[11px] leading-snug text-muted">
+        Estimasi dari foto bisa meleset. Periksa kembali sebelum dicatat. Bukan saran medis.
+      </p>
+
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={onRetake}
+          className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-sm font-semibold text-ink"
+        >
+          <Camera className="h-4 w-4" aria-hidden />
+          Foto ulang
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
+        >
+          Catat hari ini
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Macro({ label, value }: { label: string; value?: number }) {
+  const shown = typeof value === "number" && Number.isFinite(value) ? Math.round(value * 10) / 10 : "-";
+  return (
+    <div className="rounded-xl bg-surface px-2 py-2">
+      <p className="tabular-nums text-[16px] font-semibold text-ink">
+        {shown}
+        {shown !== "-" && <span className="ml-0.5 text-[11px] font-normal text-muted">g</span>}
+      </p>
+      <p className="text-[11px] text-muted">{label}</p>
+    </div>
+  );
+}
+
+/** Angka opsional dari teks. Kosong dihitung 0, tidak valid dikembalikan null. */
+function parseAmount(text: string, max: number): number | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return 0;
+  const n = Number(trimmed.replace(",", "."));
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+}
+
+function ManualForm({
+  onCancel,
+  onSubmit,
+}: {
+  onCancel: () => void;
+  onSubmit: (meal: MealInput) => void;
+}) {
+  const [name, setName] = useState("");
+  const [mealType, setMealType] = useState<MealType>(() => mealTypeForHour(new Date().getHours()));
+  const [calories, setCalories] = useState("");
+  const [protein, setProtein] = useState("");
+  const [carbs, setCarbs] = useState("");
+  const [fat, setFat] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  const kcal = parseAmount(calories, 5000);
+  const proteinG = parseAmount(protein, 500);
+  const carbsG = parseAmount(carbs, 1000);
+  const fatG = parseAmount(fat, 500);
+  const errors = {
+    name: name.trim() ? null : "Isi nama makanan.",
+    calories: kcal === null || kcal <= 0 ? "Isi kalori 1 sampai 5000 kkal." : null,
+    macros: proteinG === null || carbsG === null || fatG === null ? "Gizi harus berupa angka wajar." : null,
+  };
+  const valid = !errors.name && !errors.calories && !errors.macros;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    if (!valid) return;
+    onSubmit({
+      name: name.trim().replace(/\s+/g, " "),
+      caloriesKcal: Math.round(kcal ?? 0),
+      proteinG: proteinG ?? 0,
+      carbsG: carbsG || undefined,
+      fatG: fatG || undefined,
+      safetyStatus: "safe",
+      mealType,
+      origin: "manual",
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <div>
+        <label htmlFor="meal-name" className="text-xs font-semibold text-ink">
+          Nama makanan
+        </label>
+        <input
+          id="meal-name"
+          type="text"
+          autoComplete="off"
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Contoh: Nasi tim ayam"
+          className="mt-1.5 h-12 w-full rounded-2xl bg-canvas px-4 text-sm text-ink outline-none ring-1 ring-transparent focus:ring-brand-orange"
+        />
+        {submitted && errors.name && <FieldError text={errors.name} />}
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-ink">Waktu makan</p>
+        <div className="mt-1.5 flex flex-wrap gap-2" role="radiogroup" aria-label="Waktu makan">
+          {MEAL_TYPES.map((type) => (
+            <button
+              key={type}
+              type="button"
+              role="radio"
+              aria-checked={mealType === type}
+              onClick={() => setMealType(type)}
+              className={`min-h-[40px] rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                mealType === type
+                  ? "border-brand-orange bg-brand-orange text-white"
+                  : "border-border bg-surface text-muted"
+              }`}
+            >
+              {type}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="meal-kcal" className="text-xs font-semibold text-ink">
+          Kalori
+        </label>
+        <div className="relative mt-1.5">
+          <input
+            id="meal-kcal"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={calories}
+            onChange={(e) => setCalories(e.target.value.replace(/[^\d]/g, "").slice(0, 4))}
+            placeholder="0"
+            className="h-12 w-full rounded-2xl bg-canvas pl-4 pr-14 text-base font-semibold tabular-nums text-ink outline-none ring-1 ring-transparent focus:ring-brand-orange"
+          />
+          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-muted">
+            kkal
+          </span>
+        </div>
+        {submitted && errors.calories && <FieldError text={errors.calories} />}
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-ink">
+          Gizi <span className="font-normal text-muted">(opsional)</span>
+        </p>
+        <div className="mt-1.5 grid grid-cols-3 gap-2.5">
+          <MacroInput id="meal-protein" label="Protein" value={protein} onChange={setProtein} />
+          <MacroInput id="meal-carbs" label="Karbo" value={carbs} onChange={setCarbs} />
+          <MacroInput id="meal-fat" label="Lemak" value={fat} onChange={setFat} />
+        </div>
+        {submitted && errors.macros && <FieldError text={errors.macros} />}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 pt-1">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-12 rounded-full bg-canvas text-sm font-semibold text-ink"
+        >
+          Batal
+        </button>
+        <button
+          type="submit"
+          className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
+        >
+          Simpan makanan
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function MacroInput({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="text-[11px] font-medium text-muted">
+        {label} (g)
+      </label>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (/^\d{0,3}([.,]\d?)?$/.test(next)) onChange(next);
+        }}
+        placeholder="0"
+        className="mt-1 h-11 w-full rounded-2xl bg-canvas px-3 text-sm font-semibold tabular-nums text-ink outline-none ring-1 ring-transparent focus:ring-brand-orange"
+      />
+    </div>
+  );
+}
+
+function FieldError({ text }: { text: string }) {
+  return (
+    <p role="alert" className="mt-1.5 text-[12px] font-medium text-brand-red">
+      {text}
+    </p>
   );
 }
 
@@ -427,77 +748,6 @@ function Bar({
   );
 }
 
-/** Kartu gelap berisi batang kalori tiap menu (gaya kartu "Distance"). */
-function MealBarsCard({ meals, targetCalories }: { meals: MealLog[]; targetCalories: number }) {
-  const items = meals.slice(-4);
-  const slots: (MealLog | null)[] = [...items, ...Array(4 - items.length).fill(null)];
-  const max = Math.max(1, targetCalories * 0.4, ...items.map((m) => m.caloriesKcal));
-  const perMeal = targetCalories / 4;
-  const topIdx = items.length
-    ? items.reduce((best, m, i) => (m.caloriesKcal > items[best].caloriesKcal ? i : best), 0)
-    : -1;
-  const barArea = 190;
-  const scale = (kcal: number) => (kcal / max) * (barArea - 30);
-
-  return (
-    <div className="rounded-[26px] bg-ink p-5 text-white">
-      <div className="flex items-center justify-between">
-        <span className="text-[16px] font-semibold">Kalori per menu</span>
-        <span className="text-[13px] text-white/70">Hari ini</span>
-      </div>
-
-      <div className="mt-4 grid grid-cols-4 gap-2.5">
-        {slots.map((m, i) => (
-          <span key={m?.id ?? `e${i}`} className="truncate text-center text-[12px] text-white/70">
-            {m ? m.name : `Menu ${i + 1}`}
-          </span>
-        ))}
-      </div>
-      <div className="relative mt-3 grid grid-cols-4 gap-2.5" style={{ height: barArea }}>
-        <div
-          className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-white/50"
-          style={{ bottom: scale(perMeal) }}
-        />
-        {slots.map((m, i) => {
-          if (!m) {
-            return (
-              <div key={`e${i}`} className="flex items-end justify-center rounded-2xl bg-white/[0.06] pb-3 text-[11px] text-white/35">
-                Kosong
-              </div>
-            );
-          }
-          const h = Math.max(36, scale(m.caloriesKcal));
-          const top = i === topIdx && items.length > 1;
-          return (
-            <div key={m.id} className="relative flex flex-col justify-end rounded-2xl bg-white/[0.06]">
-              {top && (
-                <span
-                  className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-brand-orange/25 px-2 py-0.5 text-[10px] font-semibold text-brand-orange"
-                  style={{ bottom: h + 8 }}
-                >
-                  Tertinggi
-                </span>
-              )}
-              <div
-                className={`relative rounded-2xl ${top || items.length === 1 ? "bg-brand-orange" : "bg-[#2a3a52]"}`}
-                style={{ height: h }}
-              >
-                <span
-                  className={`absolute left-1.5 top-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    top || items.length === 1 ? "bg-white text-ink" : "bg-brand-orange text-white"
-                  }`}
-                >
-                  {m.caloriesKcal}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <p className="mt-3 text-[11px] text-white/60">Garis putus-putus: jatah ideal per makan ({Math.round(perMeal)} kkal)</p>
-    </div>
-  );
-}
 function Sheet({
   title,
   onClose,
@@ -507,9 +757,26 @@ function Sheet({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4">
-      <div className="pb-safe w-full max-w-md rounded-t-[28px] bg-surface p-5 sm:max-w-sm sm:rounded-[28px]">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-sm sm:rounded-[28px]"
+      >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-[17px] font-semibold text-ink">{title}</h3>
@@ -517,7 +784,7 @@ function Sheet({
             type="button"
             aria-label="Tutup"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-muted hover:text-ink"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-muted hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>

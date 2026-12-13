@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE, verifySessionToken } from "./lib/session";
 
-// Melindungi seluruh dashboard admin dengan HTTP Basic Auth.
-// Username bebas, password = ADMIN_SECRET. /api/health tetap terbuka untuk pengecekan hidup.
-export function middleware(request: NextRequest) {
-  if (request.nextUrl.pathname === "/api/health") return NextResponse.next();
+// Semua halaman dan API admin memerlukan cookie sesi dari /login.
+const PUBLIC_PATHS = new Set(["/login", "/api/login", "/api/health"]);
 
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
   const secret = process.env.ADMIN_SECRET;
   if (!secret) {
     return new NextResponse("ADMIN_SECRET belum diset di frontend/admin/.env.local.", {
@@ -12,20 +13,27 @@ export function middleware(request: NextRequest) {
     });
   }
 
-  const header = request.headers.get("authorization") || "";
-  if (header.startsWith("Basic ")) {
-    try {
-      const decoded = atob(header.slice(6));
-      const password = decoded.slice(decoded.indexOf(":") + 1);
-      if (password === secret) return NextResponse.next();
-    } catch {
-      // jatuh ke respons 401 di bawah
+  const authenticated = await verifySessionToken(
+    request.cookies.get(SESSION_COOKIE)?.value,
+    secret
+  );
+
+  if (PUBLIC_PATHS.has(pathname)) {
+    // Sudah masuk: tidak perlu melihat halaman login lagi.
+    if (authenticated && pathname === "/login") {
+      return NextResponse.redirect(new URL("/", request.url));
     }
+    return NextResponse.next();
   }
-  return new NextResponse("Autentikasi admin diperlukan.", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="HabitFit Admin"' },
-  });
+
+  if (authenticated) return NextResponse.next();
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ detail: "Belum masuk." }, { status: 401 });
+  }
+  const loginUrl = new URL("/login", request.url);
+  if (pathname !== "/") loginUrl.searchParams.set("next", pathname);
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

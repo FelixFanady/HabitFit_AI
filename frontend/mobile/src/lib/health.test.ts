@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  RECOMMENDED_MEALS_CATALOG,
   buildAgendaFromPlan,
   buildLocalPlan,
   buildProgressNote,
   computeStreak,
   estimateTargetCalories,
-  filterSafeMeals,
+  keyPhrase,
+  oneSentence,
   parseAiPlan,
+  planKeyword,
+  summarizeAdjustments,
   todayISO,
 } from "./health";
 import type { UserProfile, WeightEntry } from "../types/habitfit";
@@ -80,16 +82,6 @@ describe("estimateTargetCalories", () => {
   });
 });
 
-describe("filterSafeMeals", () => {
-  it("menyaring menu yang bentrok dengan alergi dan kondisi", () => {
-    const names = filterSafeMeals(RECOMMENDED_MEALS_CATALOG, profile).map((m) => m.name);
-    expect(names).not.toContain("Gado-gado bumbu kacang");
-    expect(names).not.toContain("Udang saus padang");
-    expect(names).not.toContain("Pepes ikan kembung");
-    expect(names).toContain("Salad ayam");
-  });
-});
-
 describe("rencana dan agenda", () => {
   it("rencana lokal diberi label simulasi", () => {
     const plan = buildLocalPlan(profile, "server tidak terjangkau");
@@ -138,5 +130,49 @@ describe("parseAiPlan", () => {
 describe("todayISO", () => {
   it("memakai tanggal lokal dengan nol di depan", () => {
     expect(todayISO(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("oneSentence", () => {
+  it("hanya mengambil kalimat pertama", () => {
+    expect(oneSentence("Jaga defisit kecil. Tambahkan protein. Tidur cukup.")).toBe("Jaga defisit kecil.");
+  });
+  it("memotong kalimat panjang di batas kata dengan elipsis", () => {
+    const result = oneSentence("Pilih menu " + "seimbang dan rendah asam ".repeat(12) + "hari ini.");
+    expect(result.length).toBeLessThanOrEqual(140);
+    expect(result.endsWith("…")).toBe(true);
+  });
+  it("membiarkan teks pendek", () => {
+    expect(oneSentence("  Minum 8 gelas air. ")).toBe("Minum 8 gelas air.");
+  });
+});
+
+describe("kata kunci rencana", () => {
+  it("keyPhrase meringkas kalimat panjang menjadi maksimal 5 kata tanpa kata sambung di ujung", () => {
+    const phrase = keyPhrase("Lakukan jogging ringan selama 30 menit setiap pagi sebelum sarapan.");
+    expect(phrase.split(" ").length).toBeLessThanOrEqual(5);
+    expect(phrase.startsWith("Jogging ringan")).toBe(true);
+  });
+  it("keyPhrase mengambil klausa pertama dan membuang kurung", () => {
+    expect(keyPhrase("Hindari makanan pedas (misalnya sambal), serta telat makan.")).toBe("Hindari makanan pedas");
+  });
+  it("summarizeAdjustments memadatkan koreksi penjaga keamanan", () => {
+    expect(
+      summarizeAdjustments([
+        "Target kalori 600 kkal berada di luar batas aman",
+        "Target protein 400 g di luar rentang aman",
+        'Menu "Gado-gado" dihapus karena alergi',
+      ])
+    ).toBe("Kalori disesuaikan · Protein disesuaikan · Menu beralergen dihapus");
+  });
+  it("planKeyword memakai kata kunci model, dan meringkas teks panjang bila tidak ada", () => {
+    const base = parseAiPlan({
+      summary: "Ringkas",
+      today_plan: { nutrition: ["Makan 4 kali sehari dengan porsi kecil dan sering"], movement: ["Jogging"], habit: [] },
+      keywords: { movement: "Jogging 30 menit" },
+    })!;
+    expect(planKeyword(base, "movement")).toBe("Jogging 30 menit");
+    expect(planKeyword(base, "nutrition").split(" ").length).toBeLessThanOrEqual(5);
+    expect(planKeyword(base, "habit")).toBe("");
   });
 });

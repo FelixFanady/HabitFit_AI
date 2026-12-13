@@ -18,6 +18,7 @@ from ai.llm_gateway import LLMGateway
 from ai.openrouter_client import ChatResponse, OpenRouterError
 from ai.safety import apply_safety_guard, find_allergen_hits, allergen_terms, guard_food_result
 from backend import main as backend_main
+from backend.accounts import Database, hash_password, verify_password
 from backend.config import Settings
 from backend.security import RateLimiter
 
@@ -125,6 +126,7 @@ class _FakeCoordinator:
 
 class _DisabledSupabase:
     enabled = False
+    calls: list = []
 
     def insert_rows(self, *_a, **_k):
         return False
@@ -156,15 +158,28 @@ def _settings(**overrides) -> Settings:
 
 
 @pytest.fixture()
-def client(monkeypatch):
+def anon(monkeypatch, tmp_path):
+    """Klien tanpa sesi. Database SQLite sementara per tes."""
     monkeypatch.setattr(backend_main, "settings", _settings())
     monkeypatch.setattr(backend_main, "supabase_service", _DisabledSupabase())
     monkeypatch.setattr(backend_main, "rate_limiter", RateLimiter())
+    monkeypatch.setattr(backend_main, "database", Database(tmp_path / "uji.db"))
     monkeypatch.setattr(backend_main, "HabitFitCoordinator", _FakeCoordinator)
     _FakeCoordinator.error = None
     backend_main.RECENT_PROVIDER_LOGS.clear()
     backend_main.RECENT_DELIBERATIONS.clear()
     return TestClient(backend_main.app)
+
+
+@pytest.fixture()
+def client(anon):
+    """Klien yang sudah masuk (terdaftar dengan akun uji)."""
+    resp = anon.post(
+        "/api/v1/auth/register", json={"email": "uji@contoh.id", "password": "rahasia123"}
+    )
+    assert resp.status_code == 201
+    anon.headers["Authorization"] = "Bearer " + resp.json()["token"]
+    return anon
 
 
 def _b64(data: bytes) -> str:
@@ -266,7 +281,7 @@ def test_config_status_is_public(client):
     resp = client.get("/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
-    assert resp.json()["auth_required"] is False
+    assert "password" not in resp.text.lower()
 
 
 def test_consult_requires_health_consent(client):
@@ -303,25 +318,79 @@ def test_provider_error_details_are_not_leaked(client):
     assert "AIza" not in resp.text
 
 
-def test_auth_required_when_supabase_configured(monkeypatch, client):
-    monkeypatch.setattr(
-        backend_main,
-        "settings",
-        _settings(supabase_url="https://abc.supabase.co", supabase_anon_key="anon-real-key"),
-    )
-    assert client.post("/api/v1/ai/consult", json=VALID_BODY).status_code == 401
+# --- Akun & sesi ------------------------------------------------------------------------
 
-    monkeypatch.setattr("backend.security.verify_supabase_token", lambda token, _s: None)
-    bad = client.post(
-        "/api/v1/ai/consult", json=VALID_BODY, headers={"Authorization": "Bearer palsu"}
-    )
+
+def test_register_login_me_logout_flow(anon):
+    reg = anon.post("/api/v1/auth/register", json={"email": "  Budi@Contoh.ID ", "password": "sandi-rahasia"})
+    assert reg.status_code == 201
+    assert reg.json()["email"] == "budi@contoh.id"  # dinormalkan
+
+    login = anon.post("/api/v1/auth/login", json={"email": "BUDI@contoh.id", "password": "sandi-rahasia"})
+    assert login.status_code == 200
+    token = login.json()["token"]
+
+    me = anon.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200 and me.json() == {"email": "budi@contoh.id"}
+
+    assert anon.post("/api/v1/auth/logout", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert anon.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_register_rejects_duplicate_and_invalid_input(anon):
+    body = {"email": "a@b.co", "password": "123456"}
+    assert anon.post("/api/v1/auth/register", json=body).status_code == 201
+    assert anon.post("/api/v1/auth/register", json={**body, "email": "A@B.CO"}).status_code == 409
+    assert anon.post("/api/v1/auth/register", json={"email": "bukan-email", "password": "123456"}).status_code == 422
+    assert anon.post("/api/v1/auth/register", json={"email": "c@d.co", "password": "123"}).status_code == 422
+
+
+def test_login_failure_does_not_reveal_whether_email_exists(anon):
+    anon.post("/api/v1/auth/register", json={"email": "ada@contoh.id", "password": "123456"})
+    wrong_password = anon.post("/api/v1/auth/login", json={"email": "ada@contoh.id", "password": "salah!"})
+    unknown_email = anon.post("/api/v1/auth/login", json={"email": "tidakada@contoh.id", "password": "123456"})
+    assert wrong_password.status_code == unknown_email.status_code == 401
+    assert wrong_password.json() == unknown_email.json()
+
+
+def test_password_is_stored_hashed_not_plaintext(anon):
+    anon.post("/api/v1/auth/register", json={"email": "hash@contoh.id", "password": "kata-sandi-unik-987"})
+    import sqlite3
+
+    row = sqlite3.connect(backend_main.database.path).execute(
+        "SELECT email, password_hash FROM users"
+    ).fetchone()
+    assert row[0] == "hash@contoh.id"
+    assert "kata-sandi-unik-987" not in row[1]
+    assert row[1].startswith("scrypt$")
+    assert verify_password("kata-sandi-unik-987", row[1])
+    assert not verify_password("kata-sandi-lain", row[1])
+    assert hash_password("sama") != hash_password("sama")  # salt acak
+
+
+def test_auth_endpoints_are_rate_limited(anon, monkeypatch):
+    monkeypatch.setattr(backend_main, "settings", _settings(rate_limit_auth_per_minute=3))
+    codes = [
+        anon.post("/api/v1/auth/login", json={"email": "x@y.co", "password": "123456"}).status_code
+        for _ in range(4)
+    ]
+    assert codes == [401, 401, 401, 429]
+
+
+def test_ai_endpoints_require_a_session(anon):
+    assert anon.post("/api/v1/ai/consult", json=VALID_BODY).status_code == 401
+    bad = anon.post("/api/v1/ai/consult", json=VALID_BODY, headers={"Authorization": "Bearer palsu"})
     assert bad.status_code == 401
-
-    monkeypatch.setattr("backend.security.verify_supabase_token", lambda token, _s: "user-123")
-    good = client.post(
-        "/api/v1/ai/consult", json=VALID_BODY, headers={"Authorization": "Bearer valid"}
+    vision = anon.post(
+        "/api/v1/ai/food-vision-base64",
+        json={"image_base64": _b64(PNG_BYTES), "mime_type": "image/png", "profile": {}, "privacy": {"health_data_consent": True}},
     )
-    assert good.status_code == 200
+    assert vision.status_code == 401
+
+
+def test_admin_secret_allows_synthetic_consult_without_session(anon):
+    resp = anon.post("/api/v1/ai/consult", json=VALID_BODY, headers={"X-Admin-Secret": ADMIN_SECRET})
+    assert resp.status_code == 200
 
 
 def test_food_vision_validates_mime_size_and_base64(client):
@@ -379,15 +448,3 @@ def test_admin_requires_correct_secret(client):
     assert ok.status_code == 200
     data = ok.json()
     assert "metrics" in data and "config" in data
-
-
-def test_admin_secret_allows_synthetic_consult_without_jwt(monkeypatch, client):
-    monkeypatch.setattr(
-        backend_main,
-        "settings",
-        _settings(supabase_url="https://abc.supabase.co", supabase_anon_key="anon-real-key"),
-    )
-    resp = client.post(
-        "/api/v1/ai/consult", json=VALID_BODY, headers={"X-Admin-Secret": ADMIN_SECRET}
-    )
-    assert resp.status_code == 200

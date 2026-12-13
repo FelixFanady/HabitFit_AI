@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { NumberField } from "../components/NumberField";
+import { WheelTimePicker } from "../components/WheelTimePicker";
 import {
   ArrowForwardIcon,
   Calculator,
@@ -17,6 +19,8 @@ import type { UserProfile } from "../types/habitfit";
 
 const ALLERGY_OPTIONS = ["Tidak ada", "Kacang", "Seafood", "Susu", "Telur", "Gluten"];
 const CONDITION_OPTIONS = ["Tidak ada", "Maag", "Hipertensi", "Diabetes"];
+const MAX_CUSTOM_ENTRIES = 12;
+const MAX_ENTRY_LENGTH = 40;
 
 export function OnboardingScreen({
   profile,
@@ -27,6 +31,9 @@ export function OnboardingScreen({
   onChangeProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
   onComplete: () => void;
 }) {
+  const heightM = profile.heightCm / 100;
+  const fmtKg = (n: number) => n.toFixed(1).replace(".", ",");
+  const healthyRange = `${fmtKg(18.5 * heightM * heightM)}–${fmtKg(24.9 * heightM * heightM)} kg`;
   const [step, setStep] = useState(1);
   const bmi = computeBmi(profile);
 
@@ -43,8 +50,20 @@ export function OnboardingScreen({
     });
   };
 
+  // Isian "Lainnya": diketik bebas, dipisah koma. Pilihan chip bawaan dipertahankan.
+  const setCustom = (
+    field: "foodAllergies" | "medicalHistory",
+    options: string[],
+    values: string[]
+  ) => {
+    onChangeProfile((prev) => {
+      const fromChips = prev[field].filter((item) => options.includes(item));
+      return { ...prev, [field]: [...fromChips, ...values] };
+    });
+  };
+
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-5">
+    <div className="mx-auto screen-pad flex min-h-dvh w-full max-w-md flex-col">
       <div className="mb-4 flex items-center justify-between">
         <BrandHeader />
         <span className="inline-flex items-center gap-1 rounded-full bg-brand-blueTint px-2.5 py-1 text-[11px] font-semibold text-muted">
@@ -95,25 +114,26 @@ export function OnboardingScreen({
               label="USIA"
               unit="th"
               value={profile.age}
-              onChange={(val) =>
-                onChangeProfile((p) => ({ ...p, age: Math.max(13, val || 13) }))
-              }
+              min={13}
+              max={120}
+              onChange={(val) => onChangeProfile((p) => ({ ...p, age: val }))}
             />
             <MetricBox
               label="TINGGI"
               unit="cm"
               value={profile.heightCm}
-              onChange={(val) =>
-                onChangeProfile((p) => ({ ...p, heightCm: Math.max(80, val || 80) }))
-              }
+              min={80}
+              max={250}
+              onChange={(val) => onChangeProfile((p) => ({ ...p, heightCm: val }))}
             />
             <MetricBox
               label="BERAT"
               unit="kg"
               value={profile.weightKg}
-              onChange={(val) =>
-                onChangeProfile((p) => ({ ...p, weightKg: Math.max(20, val || 20) }))
-              }
+              min={20}
+              max={400}
+              decimal
+              onChange={(val) => onChangeProfile((p) => ({ ...p, weightKg: val }))}
             />
           </div>
 
@@ -152,6 +172,8 @@ export function OnboardingScreen({
             options={ALLERGY_OPTIONS}
             selected={profile.foodAllergies}
             onToggle={(val) => toggleMulti("foodAllergies", val)}
+            onCustomChange={(values) => setCustom("foodAllergies", ALLERGY_OPTIONS, values)}
+            placeholder="Contoh: Wijen, Kiwi"
           />
 
           <ChipGroup
@@ -160,6 +182,8 @@ export function OnboardingScreen({
             options={CONDITION_OPTIONS}
             selected={profile.medicalHistory}
             onToggle={(val) => toggleMulti("medicalHistory", val)}
+            onCustomChange={(values) => setCustom("medicalHistory", CONDITION_OPTIONS, values)}
+            placeholder="Contoh: Asam urat, Kolesterol"
           />
 
           <FlatCard className="bg-brand-blueTint">
@@ -261,14 +285,11 @@ export function OnboardingScreen({
               <label htmlFor="wake-time" className="text-xs font-semibold text-ink">
                 Jam bangun
               </label>
-              <input
+              <WheelTimePicker
                 id="wake-time"
-                type="time"
+                title="Jam bangun"
                 value={profile.wakeTime}
-                onChange={(e) =>
-                  onChangeProfile((p) => ({ ...p, wakeTime: e.target.value }))
-                }
-                className="mt-1.5 h-11 w-full rounded-2xl border border-transparent bg-surface shadow-card px-3 text-sm font-semibold text-ink outline-none focus:border-brand-orange"
+                onChange={(value) => onChangeProfile((p) => ({ ...p, wakeTime: value }))}
               />
             </div>
 
@@ -374,16 +395,13 @@ export function OnboardingScreen({
               Target berat badan
             </label>
             <div className="relative mt-1.5">
-              <input
+              <NumberField
                 id="target-weight"
-                type="number"
                 value={profile.targetWeightKg}
-                onChange={(e) =>
-                  onChangeProfile((p) => ({
-                    ...p,
-                    targetWeightKg: Number(e.target.value) || 60,
-                  }))
-                }
+                min={20}
+                max={400}
+                decimal
+                onCommit={(val) => onChangeProfile((p) => ({ ...p, targetWeightKg: val }))}
                 className="h-12 w-full rounded-2xl border border-transparent bg-surface shadow-card pl-4 pr-12 text-base font-semibold text-ink outline-none focus:border-brand-orange"
               />
               <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">
@@ -394,7 +412,7 @@ export function OnboardingScreen({
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />
               <p className="text-xs text-muted">
                 Berat sehat untuk tinggimu:{" "}
-                <span className="font-semibold text-ink">53,5–72 kg</span>. Berat sekarang{" "}
+                <span className="font-semibold text-ink">{healthyRange}</span>. Berat sekarang{" "}
                 <span className="font-semibold text-ink">{profile.weightKg} kg</span>.
               </p>
             </div>
@@ -430,21 +448,29 @@ function MetricBox({
   label,
   unit,
   value,
+  min,
+  max,
+  decimal = false,
   onChange,
 }: {
   label: string;
   unit: string;
   value: number;
+  min: number;
+  max: number;
+  decimal?: boolean;
   onChange: (val: number) => void;
 }) {
   return (
     <div>
       <label className="text-[10px] font-bold uppercase text-muted">{label}</label>
       <div className="relative mt-1.5">
-        <input
-          type="number"
+        <NumberField
           value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
+          min={min}
+          max={max}
+          decimal={decimal}
+          onCommit={onChange}
           className="h-12 w-full rounded-2xl border border-transparent bg-surface shadow-card pl-3 pr-9 text-sm font-semibold text-ink outline-none focus:border-brand-orange"
         />
         <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-muted">
@@ -455,19 +481,45 @@ function MetricBox({
   );
 }
 
+/** Pecah isian bebas (pisah koma, titik koma, atau baris baru) menjadi daftar rapi tanpa duplikat. */
+export function parseCustomEntries(raw: string, options: string[]): string[] {
+  const seen = new Set(options.map((o) => o.toLowerCase()));
+  const result: string[] = [];
+  for (const part of raw.split(/[,;\n]/)) {
+    const cleaned = part.trim().replace(/\s+/g, " ").slice(0, MAX_ENTRY_LENGTH);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    // "Tidak ada" dan nama opsi bawaan dipilih lewat chip, bukan lewat kotak ini.
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
+    if (result.length >= MAX_CUSTOM_ENTRIES) break;
+  }
+  return result;
+}
+
 function ChipGroup({
   title,
   icon,
   options,
   selected,
   onToggle,
+  onCustomChange,
+  placeholder,
 }: {
   title: string;
   icon: React.ReactNode;
   options: string[];
   selected: string[];
   onToggle: (val: string) => void;
+  onCustomChange: (values: string[]) => void;
+  placeholder: string;
 }) {
+  // Teks mentah disimpan lokal agar koma dan spasi di ujung tidak hilang saat mengetik.
+  const [text, setText] = useState(() =>
+    selected.filter((item) => !options.includes(item)).join(", ")
+  );
+
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
@@ -485,8 +537,11 @@ function ChipGroup({
             <button
               key={opt}
               type="button"
-              onClick={() => onToggle(opt)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              onClick={() => {
+                if (isNone) setText("");
+                onToggle(opt);
+              }}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
                 isSelected
                   ? "border-brand-orange bg-brand-orange text-white"
                   : "border-border bg-surface text-muted"
@@ -498,6 +553,24 @@ function ChipGroup({
           );
         })}
       </div>
+      <label className="mt-3 block">
+        <span className="text-[11px] font-semibold text-muted">Lainnya</span>
+        <input
+          type="text"
+          value={text}
+          maxLength={200}
+          placeholder={placeholder}
+          aria-label={`${title}: lainnya`}
+          autoComplete="off"
+          autoCapitalize="sentences"
+          enterKeyHint="done"
+          onChange={(e) => {
+            setText(e.target.value);
+            onCustomChange(parseCustomEntries(e.target.value, options));
+          }}
+          className="mt-1 h-12 w-full rounded-2xl border border-transparent bg-surface px-4 text-sm text-ink shadow-card outline-none focus:border-brand-orange"
+        />
+      </label>
     </div>
   );
 }

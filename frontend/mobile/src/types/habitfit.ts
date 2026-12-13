@@ -60,19 +60,24 @@ export interface MealLog {
   proteinG: number;
   safetyStatus: "safe" | "caution" | "veto";
   note?: string;
+  carbsG?: number;
+  fatG?: number;
+  mealType?: MealType;
+  /** Asal catatan: ketik manual, scan foto AI, atau saran Nutrition AI. */
+  origin?: "manual" | "scan" | "suggestion";
   /** Tanggal lokal (YYYY-MM-DD). Hanya makanan hari ini dihitung ke asupan. */
   loggedDate: string;
 }
 
-export interface RecommendedMeal {
+/** Saran menu dari Nutrition AI (sudah disaring alergen di server). */
+export interface MealSuggestion {
   id: string;
   name: string;
   caloriesKcal: number;
   proteinG: number;
-  isSpicy?: boolean;
-  allergens: string[];
-  contraindications: string[];
 }
+
+export type MealType = "Sarapan" | "Makan siang" | "Makan malam" | "Camilan";
 
 export interface WeightEntry {
   id: string;
@@ -96,14 +101,24 @@ export interface AiPlan {
   questions: string[];
   safetyNotes: string[];
   adjustments: string[];
+  /** Kata kunci singkat per area untuk layar Kesimpulan (maksimal 5 kata). */
+  keywords: Partial<Record<PlanKeywordField, string>>;
+  /** Jadwal latihan mingguan dari Fitness AI (atau aturan sederhana pada mode simulasi). */
+  weekly: WeeklyRoutine[];
+  /** Saran menu dari Nutrition AI. Kosong pada mode simulasi. */
+  meals: MealSuggestion[];
   generatedAt: string;
 }
+
+export type PlanKeywordField = "nutrition" | "safety" | "movement" | "habit" | "progress";
 
 export interface DeliberationMessage {
   agent: AgentDomain;
   tag: string;
   message: string;
   fullRationale?: string;
+  /** Agen gagal dipanggil (mis. server AI sibuk). Pesan error tidak pernah ditampilkan. */
+  unavailable?: boolean;
   modelUsed?: string;
   providerUsed?: string;
   latencyMs?: number;
@@ -120,6 +135,7 @@ export interface FoodVisionResult {
   medical_safety_status: "safe" | "caution" | "veto";
   medical_warning: string;
   nutrition_note?: string;
+  detected_ingredients?: string[];
   provider_used?: string;
 }
 

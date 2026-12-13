@@ -47,12 +47,12 @@ export function MainShell({
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-canvas">
       {toast && (
-        <div className="pt-safe fixed left-1/2 top-3 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl bg-ink px-4 py-3 text-xs font-medium text-white shadow-card">
+        <div className="fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl bg-ink px-4 py-3 text-xs font-medium text-white shadow-card">
           {toast}
         </div>
       )}
 
-      <main className="pt-safe flex-1 px-5 pb-32 pt-6">
+      <main className="flex-1 pb-32 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))]">
         <OfflineBanner online={online} />
         <InstallPwaBanner
           canInstall={canInstallPwa}
@@ -65,6 +65,8 @@ export function MainShell({
             profile={store.profile}
             coordinatorBanner={store.coordinatorBanner}
             aiPlan={store.aiPlan}
+            weeklyRoutines={store.weeklyRoutines}
+            activityDates={store.activityDates}
             targetCalories={store.targetCalories}
             consumedCalories={store.consumedCalories}
             remainingCalories={store.remainingCalories}
@@ -83,8 +85,12 @@ export function MainShell({
 
         {activeTab === "jadwal" && (
           <ScheduleTab
+            aiPlan={store.aiPlan}
             weeklyRoutines={store.weeklyRoutines}
+            agendas={store.agendas}
+            activityDates={store.activityDates}
             onAddAgenda={store.addAgenda}
+            onReplan={onReplan}
             onBack={() => setActiveTab("beranda")}
           />
         )}
@@ -97,8 +103,9 @@ export function MainShell({
             targetProteinG={store.targetProteinG}
             consumedProtein={store.consumedProtein}
             loggedMeals={store.loggedMeals}
-            safeRecommendedMeals={store.safeRecommendedMeals}
-            filteredOutMealsCount={store.filteredOutMealsCount}
+            aiPlan={store.aiPlan}
+            suggestedMeals={store.suggestedMeals}
+            onReplan={onReplan}
             onAddMeal={store.addMealLog}
             onRemoveMeal={store.removeMealLog}
             onScanPhoto={store.scanFoodPhoto}
@@ -134,7 +141,7 @@ export function MainShell({
             onResetAll={() => {
               if (
                 window.confirm(
-                  "Hapus semua data kesehatan di perangkat ini dan di akunmu? Tindakan ini tidak bisa dibatalkan."
+                  "Hapus semua data kesehatan di perangkat ini dan keluar? Tindakan ini tidak bisa dibatalkan."
                 )
               ) {
                 onResetAll();
@@ -145,7 +152,7 @@ export function MainShell({
         )}
       </main>
 
-      <nav className="pb-safe fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 rounded-t-[28px] bg-surface shadow-nav">
+      <nav className="pb-safe pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 rounded-t-[28px] bg-surface shadow-nav">
         <div className="grid h-[76px] grid-cols-5 px-2">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;

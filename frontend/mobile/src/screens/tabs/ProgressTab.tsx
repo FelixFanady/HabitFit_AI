@@ -5,7 +5,6 @@ import {
   Flame,
   Footprints,
   History,
-  MoreHorizontal,
   Scale,
   Target,
   TrendingDown,
@@ -19,8 +18,8 @@ import {
   ScreenHeader,
   SectionTitle,
   StatTile,
-  WeightChartSvg,
 } from "../../components/ui";
+import { WeightChart } from "../../components/WeightChart";
 import { computeBmi } from "../../lib/api";
 import type { UserProfile, WeightEntry } from "../../types/habitfit";
 
@@ -52,7 +51,6 @@ export function ProgressTab({
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [weightInput, setWeightInput] = useState(latestWeight.toFixed(1));
   const [savedNotice, setSavedNotice] = useState(false);
-  const [showAllHistory, setShowAllHistory] = useState(false);
 
   const startW = weightHistory.length > 0 ? weightHistory[0].weightKg : profile.weightKg;
   const targetW = profile.targetWeightKg;
@@ -70,17 +68,12 @@ export function ProgressTab({
     }
   };
 
-  const history = [...weightHistory].reverse().slice(0, showAllHistory ? undefined : 4);
+  // Riwayat menampilkan 5 catatan terbaru. Seluruh catatan tetap terlihat di grafik.
+  const history = [...weightHistory].reverse().slice(0, 5);
 
   return (
     <div className="flex flex-col gap-6">
-      <ScreenHeader
-        title="Progres"
-        onBack={onBack}
-        actionLabel="Tampilkan semua riwayat"
-        actionIcon={<MoreHorizontal className="h-5 w-5" />}
-        onAction={() => setShowAllHistory((v) => !v)}
-      />
+      <ScreenHeader title="Progres" onBack={onBack} />
 
       <DateStrip selected={selectedDate} onSelect={setSelectedDate} />
 
@@ -124,11 +117,7 @@ export function ProgressTab({
 
       {/* Statistik */}
       <section className="flex flex-col gap-3">
-        <SectionTitle
-          title="Statistik"
-          actionLabel={showAllHistory ? "Ringkas" : "Lihat semua"}
-          onAction={() => setShowAllHistory((v) => !v)}
-        />
+        <SectionTitle title="Statistik" />
         <div className="grid grid-cols-2 gap-3">
           <StatTile
             label="Kalori"
@@ -163,16 +152,15 @@ export function ProgressTab({
 
       {/* Grafik tren */}
       <FlatCard className="p-5">
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-3">
           <span className="text-[16px] font-semibold text-ink">Tren berat badan</span>
-          <span className="text-[13px] text-muted">{weightHistory.length} catatan</span>
         </div>
         {weightHistory.length === 0 && (
           <p className="py-6 text-center text-[13px] text-muted">
             Belum ada catatan berat. Simpan berat hari ini untuk memulai grafik.
           </p>
         )}
-        <WeightChartSvg entries={weightHistory} targetWeight={targetW} />
+        <WeightChart entries={weightHistory} targetWeight={targetW} />
 
         <div className="mt-4 flex items-center justify-between gap-2 rounded-full bg-canvas p-1.5 pl-4">
           <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">

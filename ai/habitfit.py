@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 import json
+import logging
 import re
 from time import perf_counter
 from typing import Any
@@ -13,11 +14,19 @@ from .agent_base import SpecialistAgent
 from .llm_gateway import GatewayResponse, LLMGateway
 from .openrouter_client import ChatResponse, OpenRouterClient, OpenRouterError
 from .safety import apply_safety_guard, guard_food_result
+from .meals import normalize_meal_suggestions
+from .schedule import normalize_weekly_schedule
+from .summary import extract_summary, normalize_keywords, shorten_to_one_sentence
 from .subagents.behavioral_ai import AGENT as BEHAVIORAL_AGENT
 from .subagents.fitness_ai import AGENT as FITNESS_AGENT
 from .subagents.medical_ai import AGENT as MEDICAL_AGENT
 from .subagents.nutrition_ai import AGENT as NUTRITION_AGENT
 from .subagents.progress_ai import AGENT as PROGRESS_AGENT
+
+
+logger = logging.getLogger("habitfit.ai")
+UNAVAILABLE_RATIONALE = "Agen ini sedang tidak tersedia, jadi dilewati pada konsultasi ini."
+UNAVAILABLE_SUMMARY = "Belum tersedia saat ini, dilewati."
 
 
 @dataclass
@@ -38,28 +47,6 @@ def _strip_json_fences(raw_text: str) -> str:
     if fence_match:
         return fence_match.group(1).strip()
     return cleaned
-
-
-def _extract_first_summary_line(markdown_text: str) -> str:
-    """Extract the one-sentence summary after the agent's Ringkasan utama heading."""
-    cleaned = re.sub(r"```(?:text|markdown)?|```", "", markdown_text).strip()
-    match = re.search(
-        r"(?im)^\s*#{0,3}\s*ringkasan utama\s*:?\s*$\s*(.+)",
-        cleaned,
-    )
-    text = match.group(1).strip() if match else cleaned
-    text = text.splitlines()[0].strip()
-    text = re.sub(r"^(?:[-*•]|\d+[.)])\s*", "", text)
-    text = re.sub(
-        r"^(?:Status keamanan|Saran utama|Rekomendasi)\s*:\s*",
-        "",
-        text,
-        flags=re.I,
-    )
-    text = " ".join(text.split())
-    if not text:
-        return "Saran utama belum tersedia."
-    return text
 
 
 class HabitFitCoordinator:
@@ -131,6 +118,8 @@ class HabitFitCoordinator:
                 fallback_reason=completion.fallback_reason,
             )
         except OpenRouterError as error:
+            # Detail error hanya untuk log server. Pengguna tidak boleh melihat pesan provider.
+            logger.warning("%s tidak tersedia: %s", agent.name, error)
             return AgentResult(
                 agent=agent.name,
                 status="unavailable",
@@ -174,7 +163,13 @@ class HabitFitCoordinator:
             reasons = "; ".join(f"{r.agent}: {r.response}" for r in specialist_results)
             raise OpenRouterError(f"Semua specialist agent tidak tersedia; {reasons}")
 
-        evidence = json.dumps([asdict(result) for result in specialist_results], ensure_ascii=False)
+        evidence_items = []
+        for result in specialist_results:
+            item = asdict(result)
+            if result.status != "ok":
+                item["response"] = UNAVAILABLE_RATIONALE  # jangan teruskan pesan error provider ke LLM
+            evidence_items.append(item)
+        evidence = json.dumps(evidence_items, ensure_ascii=False)
         synthesis_prompt = """You are HabitFit, the Main Control Agent for a multi-agent
 healthy-lifestyle platform. Reconcile specialist outputs into one safe, personalized,
 actionable Indonesian daily plan. Medical safety has highest priority, followed by
@@ -190,13 +185,18 @@ chain-of-thought. Do not repeat every specialist recommendation; consolidate ove
 and keep only actions that matter today.
 
 Formatting is mandatory even inside JSON strings: do not use Markdown tables,
-pipe-delimited rows, grids, or long copied paragraphs. Keep `summary` to 2 sentences;
+pipe-delimited rows, grids, or long copied paragraphs. Keep `summary` to exactly 1 very short sentence (maximum 12 words, plain language, no jargon); each `keywords` value is a keyword phrase of at most 4 words (not a sentence) that names the main point of that area, for example "Defisit kecil, protein tinggi" or "Jogging ringan 30 menit";
 limit `safety_notes` to 4 items; limit each `today_plan` category to 3 concise actions;
 limit `tracking` to 5 items and `questions` to 3 high-value questions. The complete
 synthesis should stay below 450 Indonesian words.
 
 Return valid JSON only with these keys:
 - summary: string
+- keywords: {nutrition: string, safety: string, movement: string, habit: string, progress: string}
+- meal_suggestions: {name: string (max 5 words), calories_kcal: integer, protein_g: number}[]
+  (3 to 5 concrete Indonesian meals taken from the Nutrition AI result; they must respect the allergies and the Medical AI safety boundary, and together help reach the daily protein target)
+- weekly_schedule: {day: "Senin"|"Selasa"|"Rabu"|"Kamis"|"Jumat"|"Sabtu"|"Minggu", title: string (max 4 words), time: "HH:MM", duration_minutes: integer, type: "run"|"bike"|"strength"}[]
+  (the Fitness AI weekly exercise plan: 2 to 5 sessions on different days, safe for the user's conditions and busiest time, based on the Fitness AI result)
 - daily_calorie_target_kcal: integer
 - daily_protein_target_g: integer
 - medical_veto_triggered: boolean
@@ -231,6 +231,14 @@ Return valid JSON only with these keys:
                 "format_warning": "Model did not return valid JSON.",
             }
 
+        if isinstance(plan.get("summary"), str):
+            plan["summary"] = shorten_to_one_sentence(plan["summary"], 100)
+        plan["keywords"] = normalize_keywords(plan.get("keywords"))
+        plan["weekly_schedule"] = normalize_weekly_schedule(plan.get("weekly_schedule"))
+        plan["meal_suggestions"] = normalize_meal_suggestions(
+            plan.get("meal_suggestions"), profile.get("food_allergies")
+        )
+
         agent_reasoning = {
             result.agent: {
                 "status": result.status,
@@ -238,7 +246,7 @@ Return valid JSON only with these keys:
                 "model_used": result.model_used,
                 "fallback_triggered": result.fallback_triggered,
                 "latency_ms": result.latency_ms,
-                "auditable_rationale": result.response,
+                "auditable_rationale": result.response if result.status == "ok" else UNAVAILABLE_RATIONALE,
             }
             for result in specialist_results
         }
@@ -246,8 +254,12 @@ Return valid JSON only with these keys:
         deliberation_feed = [
             {
                 "agent": result.agent,
-                "tag": "Koreksi" if result.agent == "Medical AI" else "Usulan",
-                "summary": _extract_first_summary_line(result.response),
+                "tag": (
+                    "Tidak tersedia"
+                    if result.status != "ok"
+                    else "Koreksi" if result.agent == "Medical AI" else "Usulan"
+                ),
+                "summary": extract_summary(result.response) if result.status == "ok" else UNAVAILABLE_SUMMARY,
                 "status": result.status,
                 "provider_used": result.provider_used,
                 "model_used": result.model_used,
@@ -284,7 +296,10 @@ Return valid JSON only with these keys:
             or completion.fallback_triggered,
         }
         # Batas keras deterministik: kalori, protein, dan alergen tidak boleh bergantung pada LLM saja.
-        return apply_safety_guard(final_plan, profile)
+        guarded = apply_safety_guard(final_plan, profile)
+        if guarded.get("safety_adjustments"):
+            guarded["keywords"] = {**guarded.get("keywords", {}), "safety": "Dikoreksi penjaga keamanan"}
+        return guarded
 
     def analyze_food_photo(
         self,

@@ -10,7 +10,7 @@ import json
 import logging
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from ai.habitfit import HabitFitCoordinator
@@ -18,8 +18,15 @@ from ai.input_contract import InputValidationError, validate_payload
 from ai.openrouter_client import OpenRouterError
 
 from .config import ALLOWED_IMAGE_MIME_TYPES, get_settings
-from .schemas import ConfigStatusResponse, ConsultationRequest, FoodVisionBase64Request
-from .security import AuthUser, RateLimiter, authenticate, authorize_admin, client_key
+from .accounts import AccountError, Database
+from .schemas import (
+    AuthResponse,
+    ConfigStatusResponse,
+    ConsultationRequest,
+    Credentials,
+    FoodVisionBase64Request,
+)
+from .security import AuthUser, RateLimiter, authorize_admin, client_key
 from .supabase_service import SupabaseService
 
 logger = logging.getLogger("habitfit.api")
@@ -27,6 +34,7 @@ logger = logging.getLogger("habitfit.api")
 settings = get_settings()
 supabase_service = SupabaseService(settings)
 rate_limiter = RateLimiter()
+database = Database(settings.db_path)
 
 if settings.admin_secret_is_weak:
     logger.warning("HABITFIT_ADMIN_SECRET kurang dari 16 karakter. Gunakan nilai acak yang lebih panjang.")
@@ -57,19 +65,30 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def current_user(request: Request) -> AuthUser:
-    """Dependency: verifikasi JWT Supabase (wajib bila Supabase terhubung).
+def _bearer_token(request: Request) -> str | None:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" and token.strip() else None
 
-    Dashboard admin memakai X-Admin-Secret untuk uji konsultasi dengan profil sintetis.
-    """
+
+def current_user(request: Request) -> AuthUser:
+    """Endpoint AI wajib memakai sesi login. Dashboard admin boleh memakai X-Admin-Secret."""
     if request.headers.get("x-admin-secret"):
         authorize_admin(request, settings)
-        return AuthUser(user_id=None)
-    return authenticate(request, settings)
+        return AuthUser()
+    token = _bearer_token(request)
+    user = database.user_for_token(token) if token else None
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Masuk dulu untuk memakai fitur AI.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return AuthUser(user_id=str(user.id))
 
 
 def _limit(request: Request, user: AuthUser, *, scope: str, per_minute: int) -> None:
-    rate_limiter.check(f"{scope}:{client_key(request, user)}", limit=per_minute)
+    who = f"user:{user.user_id}" if user.user_id else client_key(request)
+    rate_limiter.check(f"{scope}:{who}", limit=per_minute)
 
 
 def _require_consent(privacy: dict[str, Any]) -> None:
@@ -93,9 +112,8 @@ def _ai_unavailable(error: Exception) -> HTTPException:
 def _record_plan_telemetry(
     plan: dict[str, Any],
     *,
-    user_id: str | None,
     profile: dict[str, Any],
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+) -> list[dict[str, Any]]:
     created_at = _now_iso()
     reasoning = plan.get("agent_reasoning", {})
     provider_rows: list[dict[str, Any]] = []
@@ -125,7 +143,7 @@ def _record_plan_telemetry(
         "created_at": created_at,
     }
     RECENT_DELIBERATIONS.appendleft(deliberation_record)
-    return provider_rows, deliberation_record
+    return provider_rows
 
 
 def _get_config_status() -> ConfigStatusResponse:
@@ -135,7 +153,6 @@ def _get_config_status() -> ConfigStatusResponse:
         openrouter_configured=settings.openrouter_configured,
         supabase_configured=settings.supabase_configured,
         ai_ready=settings.gemini_configured or settings.openrouter_configured,
-        auth_required=settings.auth_required,
     )
 
 
@@ -145,11 +162,49 @@ def get_config_status() -> ConfigStatusResponse:
     return _get_config_status()
 
 
+@app.post("/api/v1/auth/register", response_model=AuthResponse, status_code=201)
+def register(body: Credentials, request: Request) -> AuthResponse:
+    rate_limiter.check(f"auth:{client_key(request)}", limit=settings.rate_limit_auth_per_minute)
+    try:
+        user, token = database.register(body.email, body.password)
+    except AccountError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    return AuthResponse(token=token, email=user.email)
+
+
+@app.post("/api/v1/auth/login", response_model=AuthResponse)
+def login(body: Credentials, request: Request) -> AuthResponse:
+    rate_limiter.check(f"auth:{client_key(request)}", limit=settings.rate_limit_auth_per_minute)
+    try:
+        user, token = database.login(body.email, body.password)
+    except AccountError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+    return AuthResponse(token=token, email=user.email)
+
+
+@app.post("/api/v1/auth/logout")
+def logout(request: Request) -> dict[str, bool]:
+    token = _bearer_token(request)
+    if token:
+        database.logout(token)
+    return {"ok": True}
+
+
+@app.get("/api/v1/auth/me")
+def me(request: Request) -> dict[str, str]:
+    token = _bearer_token(request)
+    user = database.user_for_token(token) if token else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="Sesi tidak valid atau sudah berakhir.")
+    return {"email": user.email}
+
+
 @app.post("/api/v1/ai/consult")
 @app.post("/api/v1/ai/deliberate")
 def consult_multi_agent(
     req: ConsultationRequest,
     request: Request,
+    background: BackgroundTasks,
     user: AuthUser = Depends(current_user),
 ) -> dict[str, Any]:
     _limit(request, user, scope="ai", per_minute=settings.rate_limit_ai_per_minute)
@@ -174,28 +229,11 @@ def consult_multi_agent(
     except OpenRouterError as error:
         raise _ai_unavailable(error) from error
 
-    provider_rows, _ = _record_plan_telemetry(plan, user_id=user.user_id, profile=validated["profile"])
-
+    provider_rows = _record_plan_telemetry(plan, profile=validated["profile"])
+    # Telemetri opsional ke Supabase dikirim di latar belakang agar server yang lambat/mati
+    # tidak menunda jawaban ke pengguna. Tidak ada data pengguna di dalamnya.
     if supabase_service.enabled:
-        supabase_service.insert_rows("ai_provider_logs", provider_rows)
-        if user.user_id:
-            supabase_service.insert_rows(
-                "agent_deliberations",
-                [
-                    {
-                        "user_id": user.user_id,
-                        "summary": plan.get("summary", ""),
-                        "daily_calorie_target_kcal": plan.get("daily_calorie_target_kcal"),
-                        "daily_protein_target_g": plan.get("daily_protein_target_g"),
-                        "medical_veto_triggered": bool(plan.get("medical_veto_triggered", False)),
-                        "medical_adjustment_note": plan.get("medical_adjustment_note", ""),
-                        "agent_reasoning": plan.get("agent_reasoning", {}),
-                        "today_plan": plan.get("today_plan", {}),
-                        "safety_notes": plan.get("safety_notes", []),
-                        "execution_metrics": plan.get("execution_metrics", {}),
-                    }
-                ],
-            )
+        background.add_task(supabase_service.insert_rows, "ai_provider_logs", provider_rows)
 
     return plan
 
@@ -214,7 +252,7 @@ def _validate_image(image_bytes: bytes, mime_type: str) -> str:
     return mime
 
 
-def _log_vision(result: dict[str, Any]) -> None:
+def _log_vision(result: dict[str, Any], background: BackgroundTasks) -> None:
     log_entry = {
         "agent_name": "Nutrition Vision AI",
         "provider": result.get("provider_used", "gemini"),
@@ -226,12 +264,13 @@ def _log_vision(result: dict[str, Any]) -> None:
     }
     RECENT_PROVIDER_LOGS.appendleft(log_entry)
     if supabase_service.enabled:
-        supabase_service.insert_rows("ai_provider_logs", [log_entry])
+        background.add_task(supabase_service.insert_rows, "ai_provider_logs", [log_entry])
 
 
 @app.post("/api/v1/ai/food-vision")
 async def analyze_food_vision_multipart(
     request: Request,
+    background: BackgroundTasks,
     image: UploadFile = File(...),
     profile_json: str = Form(default="{}"),
     consent: bool = Form(default=False),
@@ -257,15 +296,9 @@ async def analyze_food_vision_multipart(
     except OpenRouterError as error:
         raise _ai_unavailable(error) from error
 
-    photo_url: str | None = None
-    if user.user_id and supabase_service.enabled:
-        photo_url = supabase_service.upload_food_photo(
-            user_id=user.user_id,
-            image_bytes=image_bytes,
-            mime_type=mime_type,
-        )
-    result["photo_url"] = photo_url
-    _log_vision(result)
+    # Foto tidak disimpan: hanya dianalisis lalu dibuang.
+    result["photo_url"] = None
+    _log_vision(result, background)
     return result
 
 
@@ -273,6 +306,7 @@ async def analyze_food_vision_multipart(
 def analyze_food_vision_base64(
     req: FoodVisionBase64Request,
     request: Request,
+    background: BackgroundTasks,
     user: AuthUser = Depends(current_user),
 ) -> dict[str, Any]:
     _limit(request, user, scope="vision", per_minute=settings.rate_limit_vision_per_minute)
@@ -301,7 +335,7 @@ def analyze_food_vision_base64(
         raise _ai_unavailable(error) from error
 
     result["photo_url"] = None
-    _log_vision(result)
+    _log_vision(result, background)
     return result
 
 
@@ -350,7 +384,7 @@ def admin_overview(request: Request) -> dict[str, Any]:
     return {
         "config": _get_config_status().model_dump(),
         "metrics": {
-            "total_users": len(profiles),
+            "total_users": database.count_users(),
             "total_deliberations": len(deliberations),
             "total_agent_calls": total_calls,
             "gemini_calls": gemini_calls,

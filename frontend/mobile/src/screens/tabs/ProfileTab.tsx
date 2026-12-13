@@ -60,7 +60,7 @@ export function ProfileTab({
           {profile.displayName.charAt(0).toUpperCase() || "H"}
         </div>
         <p className="mt-3 text-[20px] font-semibold text-ink">{profile.displayName}</p>
-        <p className="text-[13px] text-muted">{profile.email}</p>
+        {profile.email && <p className="text-[13px] text-muted">{profile.email}</p>}
         <span className="mt-2 rounded-full bg-brand-orangeTint px-3 py-1 text-[12px] font-semibold text-brand-orangeDark">
           {profile.goal}
         </span>
@@ -209,7 +209,7 @@ export function ProfileTab({
           className="flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-semibold text-muted"
         >
           <LogOut className="h-4 w-4" />
-          Keluar dari perangkat ini
+          Keluar
         </button>
       </div>
 

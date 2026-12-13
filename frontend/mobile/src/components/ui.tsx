@@ -1,6 +1,6 @@
 import React from "react";
 import { Activity, ChevronLeft, Download, Info, WifiOff, X } from "lucide-react";
-import { AGENT_META, type AgentDomain, type WeightEntry } from "../types/habitfit";
+import { AGENT_META, type AgentDomain } from "../types/habitfit";
 
 export function BrandHeader({ subtitle }: { subtitle?: string }) {
   return (
@@ -97,7 +97,7 @@ export function ScreenHeader({
   );
 }
 
-const DAY_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
 const MONTH_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
   "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
@@ -112,50 +112,6 @@ export function sameDay(a: Date, b: Date) {
 }
 
 /** Strip 7 hari (Senin-Minggu) minggu berjalan; pil terpilih berwarna brand. */
-export function WeekStrip({
-  selected,
-  onSelect,
-}: {
-  selected: Date;
-  onSelect: (d: Date) => void;
-}) {
-  const today = new Date();
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    return d;
-  });
-
-  return (
-    <div className="grid grid-cols-7 gap-1.5">
-      {days.map((d) => {
-        const active = sameDay(d, selected);
-        return (
-          <button
-            key={d.toISOString()}
-            type="button"
-            onClick={() => onSelect(d)}
-            className={`flex h-[64px] flex-col items-center justify-center rounded-full transition-colors ${
-              active
-                ? "bg-brand-orange text-white shadow-[0_8px_18px_-8px_rgba(242,104,60,0.8)]"
-                : "bg-surface text-ink shadow-card"
-            }`}
-          >
-            <span className={`text-[11px] ${active ? "text-white/85" : "text-muted"}`}>
-              {DAY_SHORT[d.getDay()]}
-            </span>
-            <span className="mt-0.5 text-[15px] font-semibold tabular-nums">
-              {d.getDate()}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Strip 5 tanggal dengan hari ini sebagai pil lebar ("Hari ini, 13 Des"). */
 export function DateStrip({
   selected,
@@ -401,102 +357,6 @@ export function CalorieRingSvg({
 }
 
 /** Grafik garis berat badan dengan area gradasi (gaya kartu "Time outside"). */
-export function WeightChartSvg({
-  entries,
-  targetWeight,
-}: {
-  entries: WeightEntry[];
-  targetWeight: number;
-}) {
-  if (entries.length === 0) return null;
-
-  const width = 320;
-  const height = 150;
-  const leftPad = 8;
-  const rightPad = 8;
-  const topPad = 18;
-  const bottomPad = 10;
-  const chartW = width - leftPad - rightPad;
-  const chartH = height - topPad - bottomPad;
-
-  const allWeights = [...entries.map((e) => e.weightKg), targetWeight];
-  const minW = Math.floor(Math.min(...allWeights) - 1);
-  const maxW = Math.ceil(Math.max(...allWeights) + 1);
-  const span = Math.max(2, maxW - minW);
-
-  const yFor = (w: number) => topPad + ((maxW - w) / span) * chartH;
-
-  const points = entries.map((entry, idx) => {
-    const x =
-      entries.length === 1
-        ? leftPad + chartW / 2
-        : leftPad + (chartW * idx) / (entries.length - 1);
-    return { x, y: yFor(entry.weightKg), entry };
-  });
-
-  const polyline = points.map((p) => `${p.x},${p.y}`).join(" ");
-  const area =
-    `M ${points[0].x},${height - bottomPad} ` +
-    points.map((p) => `L ${p.x},${p.y}`).join(" ") +
-    ` L ${points[points.length - 1].x},${height - bottomPad} Z`;
-  const targetY = yFor(targetWeight);
-  const last = points[points.length - 1];
-
-  return (
-    <div className="w-full">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-40 w-full select-none">
-        <defs>
-          <linearGradient id="weightFill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#2457A6" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#2457A6" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        <line
-          x1={leftPad}
-          x2={width - rightPad}
-          y1={targetY}
-          y2={targetY}
-          stroke="#F2683C"
-          strokeWidth="1.2"
-          strokeDasharray="4 4"
-        />
-        <text x={width - rightPad} y={targetY - 5} fontSize="9" fill="#D9542A" textAnchor="end">
-          Target {Math.round(targetWeight)} kg
-        </text>
-
-        <path d={area} fill="url(#weightFill)" />
-        <polyline
-          fill="none"
-          stroke="#2457A6"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          points={polyline}
-        />
-
-        <line
-          x1={last.x}
-          x2={last.x}
-          y1={last.y}
-          y2={height - bottomPad}
-          stroke="#2457A6"
-          strokeOpacity="0.35"
-          strokeWidth="1"
-        />
-        <circle cx={last.x} cy={last.y} r="5" fill="#FFFFFF" stroke="#2457A6" strokeWidth="2.5" />
-      </svg>
-      <div className="mt-1 flex items-center justify-between px-1">
-        {entries.slice(-5).map((e, i) => (
-          <span key={i} className="text-[11px] text-muted">
-            {e.dateLabel}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function InstallPwaBanner({
   canInstall,
   onInstall,
@@ -521,7 +381,7 @@ export function InstallPwaBanner({
         <button
           type="button"
           onClick={onInstall}
-          className="rounded-full bg-brand-orange px-3 py-1.5 text-[11px] font-semibold text-white"
+          className="rounded-full bg-brand-orange px-3.5 py-2 text-[12px] font-semibold text-white"
         >
           Install
         </button>
@@ -529,7 +389,7 @@ export function InstallPwaBanner({
           type="button"
           onClick={onDismiss}
           aria-label="Tutup banner install"
-          className="p-1 text-muted hover:text-ink"
+          className="p-2 text-muted hover:text-ink"
         >
           <X className="h-3.5 w-3.5" />
         </button>

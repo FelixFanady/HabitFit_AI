@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,9 @@ from urllib.request import Request, urlopen
 
 from .gemini_client import GeminiClient, GeminiError
 from .openrouter_client import OPENROUTER_URL, OpenRouterClient, OpenRouterError, load_dotenv
+
+
+logger = logging.getLogger("habitfit.gateway")
 
 
 class LLMGatewayError(OpenRouterError):
@@ -44,7 +48,27 @@ class LLMGateway:
         openrouter_client: OpenRouterClient | None = None,
     ) -> None:
         self.gemini_client = gemini_client
-        self.openrouter_client = openrouter_client
+        self._openrouter_client = openrouter_client
+        self._openrouter_disabled = False
+
+    @property
+    def openrouter_client(self) -> OpenRouterClient | None:
+        return None if self._openrouter_disabled else self._openrouter_client
+
+    @openrouter_client.setter
+    def openrouter_client(self, value: OpenRouterClient | None) -> None:
+        self._openrouter_client = value
+        self._openrouter_disabled = False
+
+    def _note_openrouter_error(self, error: Exception) -> None:
+        """Kunci OpenRouter jenis Management tidak bisa dipakai untuk chat. Hentikan percobaan
+        berikutnya agar tiap agen tidak membuang waktu pada fallback yang pasti gagal."""
+        if "management key" in str(error).lower() and not self._openrouter_disabled:
+            self._openrouter_disabled = True
+            logger.warning(
+                "OPENROUTER_API_KEY adalah Management key dan ditolak (403). Buat API key biasa di "
+                "openrouter.ai/keys. Fallback OpenRouter dinonaktifkan sampai server dijalankan ulang."
+            )
 
     @classmethod
     def from_environment(cls) -> "LLMGateway":
@@ -144,6 +168,7 @@ class LLMGateway:
                     fallback_reason=gemini_error,
                 )
             except OpenRouterError as err:
+                self._note_openrouter_error(err)
                 combined = (
                     f"Gemini gagal ({gemini_error}) & OpenRouter gagal ({err})"
                     if gemini_error
@@ -234,6 +259,7 @@ class LLMGateway:
                     fallback_reason=gemini_error,
                 )
             except (HTTPError, URLError, TimeoutError, KeyError, IndexError, ValueError) as err:
+                self._note_openrouter_error(err)
                 combined = (
                     f"Gemini Vision gagal ({gemini_error}) & OpenRouter Vision gagal ({err})"
                     if gemini_error
