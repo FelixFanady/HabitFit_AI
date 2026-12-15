@@ -74,9 +74,9 @@ export default function App() {
         finishLabel={store.onboarded ? "Selesai" : "Mulai"}
         onFinish={() => {
           store.markIntroSeen();
-          // Pengguna lama yang membuka ulang tutorial kembali ke aplikasi dan melihat tur Beranda lagi,
+          // Pengguna lama yang membuka ulang tutorial kembali ke aplikasi dan melihat tur tiap tab lagi,
           // pengguna baru lanjut mengisi data.
-          if (store.onboarded) store.replayHomeTour();
+          if (store.onboarded) store.replayAllTours();
           setStage(store.onboarded ? "main" : "onboarding");
         }}
       />

@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NutritionTab, mealTypeForHour } from "./NutritionTab";
+import { TAB_TOURS } from "../../lib/tours";
 import type { AiPlan, FoodVisionResult, MealSuggestion, UserProfile } from "../../types/habitfit";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -127,6 +128,13 @@ describe("Nutrisi: saran menu dari Nutrition AI", () => {
   it("tip protein memakai menu AI dengan protein tertinggi", () => {
     render();
     expect(container.textContent).toContain("Ayam kukus sayur (32 g)");
+  });
+
+  it("semua bagian yang dijelaskan tur Nutrisi ada di layar", () => {
+    render();
+    for (const step of TAB_TOURS.nutrisi) {
+      expect(container.querySelector(`[data-tour="${step.target}"]`), `data-tour=${step.target}`).not.toBeNull();
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import type {
   AgendaItem,
   AiPlan,
+  MainTab,
   MealLog,
   UserProfile,
   WeightEntry,
@@ -21,8 +22,10 @@ export interface PersistedState {
   introSeen?: boolean;
   /** Berat target terakhir yang sudah dirayakan, agar perayaan tidak berulang. */
   celebratedTarget?: number | null;
-  /** Tur Beranda bersama Shiba sudah dilihat. */
+  /** Tur Beranda bersama Shiba sudah dilihat (kompatibilitas versi lama). */
   homeTourSeen?: boolean;
+  /** Tur Shiba per tab yang sudah dilihat. */
+  toursSeen?: Partial<Record<MainTab, boolean>>;
   targetCalories: number;
   targetProteinG: number;
   medicalVetoTriggered: boolean;

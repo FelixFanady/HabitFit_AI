@@ -76,7 +76,7 @@ export function ProfileTab({
       </div>
 
       {/* Rencana aktif */}
-      <section className="flex flex-col gap-3">
+      <section data-tour="profil-plan" className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-semibold tracking-tight text-ink">Rencana Aktif</h2>
           <span
@@ -135,7 +135,7 @@ export function ProfileTab({
       </section>
 
       {/* Data personal */}
-      <section className="flex flex-col gap-3">
+      <section data-tour="profil-data" className="flex flex-col gap-3">
         <SectionTitle title="Data Personal" />
         <FlatCard className="px-5 py-1">
           <div className="divide-y divide-border text-[14px]">
@@ -170,7 +170,7 @@ export function ProfileTab({
         </FlatCard>
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section data-tour="profil-privacy" className="flex flex-col gap-3">
         <SectionTitle title="Privasi" />
         <FlatCard className="px-5 py-4">
           <label className="flex items-start gap-3 text-[13px] leading-relaxed text-ink">
@@ -189,7 +189,7 @@ export function ProfileTab({
         </FlatCard>
       </section>
 
-      <div className="flex flex-col gap-3">
+      <div data-tour="profil-actions" className="flex flex-col gap-3">
         <button
           type="button"
           onClick={onReplan}

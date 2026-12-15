@@ -41,8 +41,9 @@ beforeEach(() => localStorage.clear());
 
 describe("storage", () => {
   it("menyimpan dan memuat state penuh", () => {
-    saveState(state);
-    expect(loadState()).toEqual(state);
+    const withTours: PersistedState = { ...state, toursSeen: { beranda: true, nutrisi: true } };
+    saveState(withTours);
+    expect(loadState()).toEqual(withTours);
   });
 
   it("memigrasi state lama yang hanya berisi profil", () => {

@@ -78,7 +78,7 @@ export function ProgressTab({
       <DateStrip selected={selectedDate} onSelect={setSelectedDate} />
 
       {/* Ringkasan utama */}
-      <div className="flex items-center justify-between gap-3">
+      <div data-tour="progres-summary" className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[17px] text-ink">Berat Saat Ini</p>
           <p className="mt-1 tabular-nums text-[38px] font-semibold leading-none tracking-tight text-ink">
@@ -151,7 +151,7 @@ export function ProgressTab({
       </section>
 
       {/* Grafik tren */}
-      <FlatCard className="p-5">
+      <FlatCard data-tour="progres-chart" className="p-5">
         <div className="mb-3">
           <span className="text-[16px] font-semibold text-ink">Tren berat badan</span>
         </div>
@@ -191,7 +191,7 @@ export function ProgressTab({
       </FlatCard>
 
       {/* Evaluasi Progress AI */}
-      <div className="rounded-[24px] bg-ink p-5 text-white">
+      <div data-tour="progres-eval" className="rounded-[24px] bg-ink p-5 text-white">
         <div className="flex items-center justify-between">
           <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold">
             Evaluasi tren · dihitung dari catatanmu
@@ -202,7 +202,7 @@ export function ProgressTab({
       </div>
 
       {/* Riwayat */}
-      <section className="flex flex-col gap-3">
+      <section data-tour="progres-history" className="flex flex-col gap-3">
         <SectionTitle title="Riwayat" />
         <div className="flex flex-col gap-2.5">
           {history.map((entry) => (

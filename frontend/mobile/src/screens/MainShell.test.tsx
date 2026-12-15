@@ -1,0 +1,176 @@
+import { createRoot, type Root } from "react-dom/client";
+import { act, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MainShell } from "./MainShell";
+import { TOUR_LABELS } from "../lib/tours";
+import type { useHabitFitStore } from "../hooks/useHabitFitStore";
+import type { MainTab, UserProfile } from "../types/habitfit";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const profile: UserProfile = {
+  displayName: "Uji",
+  email: "uji@contoh.id",
+  sex: "male",
+  age: 22,
+  heightCm: 170,
+  weightKg: 72,
+  targetWeightKg: 66,
+  foodAllergies: [],
+  medicalHistory: [],
+  dietPreference: "Bebas",
+  activityLevel: "Sedang",
+  wakeTime: "05:30",
+  busiestTime: "Siang",
+  goal: "Turunkan berat badan",
+};
+
+type Store = ReturnType<typeof useHabitFitStore>;
+
+function makeStore(overrides: Partial<Store> = {}): Store {
+  return {
+    profile,
+    setProfile: vi.fn(),
+    consent: true,
+    setConsent: vi.fn(),
+    onboarded: true,
+    introSeen: true,
+    markIntroSeen: vi.fn(),
+    goalPercent: 0,
+    showGoalCelebration: false,
+    dismissGoalCelebration: vi.fn(),
+    homeTourSeen: false,
+    toursSeen: {},
+    finishHomeTour: vi.fn(),
+    finishTabTour: vi.fn(),
+    replayAllTours: vi.fn(),
+    completeOnboarding: vi.fn(),
+    targetCalories: 2000,
+    targetProteinG: 90,
+    streakDays: 0,
+    medicalVetoTriggered: false,
+    medicalAdjustmentNote: "Tidak ada penyesuaian",
+    medicalAdjustmentDetail: "",
+    coordinatorBanner: "Rencana siap.",
+    progressEvalNote: "Stabil.",
+    aiPlan: null,
+    agendas: [],
+    weeklyRoutines: [],
+    activityDates: [],
+    loggedMeals: [],
+    weightHistory: [],
+    deliberationMessages: [],
+    isDeliberating: false,
+    providerSummary: null,
+    consumedCalories: 0,
+    consumedProtein: 0,
+    remainingCalories: 2000,
+    latestWeight: 72,
+    totalWeightDrop: 0,
+    suggestedMeals: [],
+    fillSampleData: vi.fn(),
+    session: null,
+    authenticate: vi.fn(),
+    signOut: vi.fn(),
+    runDeliberation: vi.fn(),
+    toggleAgenda: vi.fn(),
+    addAgenda: vi.fn(),
+    addMealLog: vi.fn(),
+    removeMealLog: vi.fn(),
+    scanFoodPhoto: vi.fn(),
+    addWeightEntry: vi.fn(),
+    resetAllData: vi.fn(),
+    ...overrides,
+  };
+}
+
+function StatefulShell({ initialSeen = {} }: { initialSeen?: Partial<Record<MainTab, boolean>> }) {
+  const [toursSeen, setToursSeen] = useState<Partial<Record<MainTab, boolean>>>(initialSeen);
+  const store = makeStore({
+    toursSeen,
+    homeTourSeen: Boolean(toursSeen.beranda),
+    finishTabTour: (tab) => setToursSeen((prev) => ({ ...prev, [tab]: true })),
+  });
+  return (
+    <MainShell
+      store={store}
+      canInstallPwa={false}
+      onInstallPwa={vi.fn()}
+      onDismissInstall={vi.fn()}
+      onReplan={vi.fn()}
+      onShowIntro={vi.fn()}
+      onSignOut={vi.fn()}
+      onResetAll={vi.fn()}
+    />
+  );
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+const click = (el: Element) => act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+const navTab = (label: string) =>
+  Array.from(container.querySelectorAll("nav button")).find((b) => b.textContent?.trim() === label)!;
+const skipTour = () =>
+  Array.from(container.querySelectorAll('[role="dialog"] button')).find(
+    (b) => b.textContent?.trim() === "Lewati"
+  )!;
+
+beforeEach(() => {
+  window.scrollBy = vi.fn() as unknown as typeof window.scrollBy;
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+describe("MainShell: tur untuk setiap tab", () => {
+  it("menampilkan tur pada beranda, jadwal, nutrisi, progres, dan profil saat pertama dibuka", () => {
+    act(() => root.render(<StatefulShell />));
+
+    const flow: { nav: string; tab: MainTab }[] = [
+      { nav: "Beranda", tab: "beranda" },
+      { nav: "Jadwal", tab: "jadwal" },
+      { nav: "Nutrisi", tab: "nutrisi" },
+      { nav: "Progres", tab: "progres" },
+      { nav: "Profil", tab: "profil" },
+    ];
+
+    for (const item of flow) {
+      if (item.tab !== "beranda") click(navTab(item.nav));
+      const dialog = container.querySelector(`[role="dialog"][aria-label="${TOUR_LABELS[item.tab]}"]`);
+      expect(dialog, TOUR_LABELS[item.tab]).not.toBeNull();
+      // Pastikan sasaran pertama ditemukan sehingga sorotan muncul.
+      expect(container.querySelector("[data-spotlight]"), `spotlight on ${item.tab}`).not.toBeNull();
+      click(skipTour());
+      expect(container.querySelector(`[role="dialog"][aria-label="${TOUR_LABELS[item.tab]}"]`)).toBeNull();
+    }
+
+    // Kembali ke tab yang sudah selesai tidak menampilkan tur lagi.
+    click(navTab("Nutrisi"));
+    expect(container.querySelector(`[role="dialog"][aria-label="${TOUR_LABELS.nutrisi}"]`)).toBeNull();
+  });
+
+  it("menunda tur saat perayaan pencapaian target sedang tampil", () => {
+    const store = makeStore({ showGoalCelebration: true });
+    act(() =>
+      root.render(
+        <MainShell
+          store={store}
+          canInstallPwa={false}
+          onInstallPwa={vi.fn()}
+          onDismissInstall={vi.fn()}
+          onReplan={vi.fn()}
+          onShowIntro={vi.fn()}
+          onSignOut={vi.fn()}
+          onResetAll={vi.fn()}
+        />
+      )
+    );
+    expect(container.querySelector(`[role="dialog"][aria-label="${TOUR_LABELS.beranda}"]`)).toBeNull();
+  });
+});

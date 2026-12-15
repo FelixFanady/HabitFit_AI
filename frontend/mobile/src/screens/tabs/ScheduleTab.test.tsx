@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleTab } from "./ScheduleTab";
+import { TAB_TOURS } from "../../lib/tours";
 import { weekdayName } from "../../lib/schedule";
 import type { AiPlan, WeeklyRoutine } from "../../types/habitfit";
 
@@ -152,5 +153,12 @@ describe("Jadwal berisi saran 5 AI", () => {
     const monthName = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"][new Date().getMonth()];
     expect(container.textContent).toContain(`${monthName} ${new Date().getFullYear()}`);
     expect(container.querySelectorAll(".bg-brand-blue").length).toBeGreaterThan(0);
+  });
+
+  it("semua bagian yang dijelaskan tur Jadwal ada di layar", () => {
+    render(plan, routines);
+    for (const step of TAB_TOURS.jadwal) {
+      expect(container.querySelector(`[data-tour="${step.target}"]`), `data-tour=${step.target}`).not.toBeNull();
+    }
   });
 });

@@ -19,12 +19,10 @@ export function BrandHeader({ subtitle }: { subtitle?: string }) {
 export function FlatCard({
   children,
   className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={`w-full rounded-[24px] bg-surface p-4 shadow-card ${className}`}>
+    <div {...props} className={`w-full rounded-[24px] bg-surface p-4 shadow-card ${className}`}>
       {children}
     </div>
   );

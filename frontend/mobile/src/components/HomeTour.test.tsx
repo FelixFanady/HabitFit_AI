@@ -2,6 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HOME_TOUR_STEPS, HomeTour } from "./HomeTour";
+import { TAB_TOURS, TOUR_LABELS } from "../lib/tours";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -98,5 +99,21 @@ describe("HomeTour", () => {
     act(() => root.render(<HomeTour onFinish={onFinish} key="baru" />));
     expect(container.querySelector("[data-spotlight]")).toBeNull();
     expect(title()).toBe("Pekan ini");
+  });
+
+  it("dapat menjalankan langkah dan label tur khusus tab lain", () => {
+    act(() =>
+      root.render(
+        <HomeTour
+          key="nutrisi"
+          steps={TAB_TOURS.nutrisi}
+          label={TOUR_LABELS.nutrisi}
+          onFinish={onFinish}
+        />
+      )
+    );
+    expect(container.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Tur Nutrisi");
+    expect(title()).toBe("Target harian");
+    expect(container.textContent).toContain("1 dari 4");
   });
 });

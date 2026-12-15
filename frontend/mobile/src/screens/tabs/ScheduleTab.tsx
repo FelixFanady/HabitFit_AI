@@ -150,7 +150,7 @@ export function ScheduleTab({
         onAction={() => setModalOpen(true)}
       />
 
-      <FlatCard className="p-5">
+      <FlatCard data-tour="jadwal-calendar" className="p-5">
         <div className="flex items-center justify-between">
           <span className="text-[16px] font-semibold text-ink">
             {MONTHS[monthIdx]} {year}
@@ -228,7 +228,7 @@ export function ScheduleTab({
         </div>
       </FlatCard>
 
-      <section className="flex flex-col gap-3">
+      <section data-tour="jadwal-day" className="flex flex-col gap-3">
         <SectionTitle title={`${selectedWeekday}, ${selectedDate.getDate()} ${MONTHS[selectedDate.getMonth()]}`} />
         {rows.length === 0 ? (
           <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
@@ -263,7 +263,7 @@ export function ScheduleTab({
         )}
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section data-tour="jadwal-ai" className="flex flex-col gap-3">
         <SectionTitle title="Saran dari 5 AI" />
         {aiPlan ? (
           <>
@@ -307,7 +307,7 @@ export function ScheduleTab({
         )}
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section data-tour="jadwal-weekly" className="flex flex-col gap-3">
         <SectionTitle title={`Latihan Mingguan (${weeklyRoutines.length})`} />
         {weeklyRoutines.length === 0 && (
           <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">

@@ -39,6 +39,7 @@ import type {
   AiPlan,
   DeliberationMessage,
   FoodVisionResult,
+  MainTab,
   MealLog,
   UserProfile,
   WeightEntry,
@@ -131,7 +132,11 @@ export function useHabitFitStore() {
   const [profile, setProfile] = useState<UserProfile>(persisted?.profile ?? DEFAULT_PROFILE);
   const [consent, setConsentState] = useState<boolean>(persisted?.consent ?? false);
   const [onboarded, setOnboarded] = useState<boolean>(persisted?.onboarded ?? false);
-  const [homeTourSeen, setHomeTourSeen] = useState<boolean>(persisted?.homeTourSeen ?? false);
+  const [toursSeen, setToursSeen] = useState<Partial<Record<MainTab, boolean>>>(() => {
+    const saved = persisted?.toursSeen ?? {};
+    return persisted?.homeTourSeen ? { beranda: true, ...saved } : saved;
+  });
+  const homeTourSeen = Boolean(toursSeen.beranda);
   const [celebratedTarget, setCelebratedTarget] = useState<number | null>(
     persisted?.celebratedTarget ?? null
   );
@@ -189,6 +194,7 @@ export function useHabitFitStore() {
       introSeen,
       celebratedTarget,
       homeTourSeen,
+      toursSeen,
       ownerEmail,
       targetCalories,
       targetProteinG,
@@ -209,7 +215,7 @@ export function useHabitFitStore() {
     onboarded,
     introSeen,
     celebratedTarget,
-    homeTourSeen,
+    toursSeen,
     ownerEmail,
     targetCalories,
     targetProteinG,
@@ -297,7 +303,7 @@ export function useHabitFitStore() {
     setOnboarded(false);
     setIntroSeen(false);
     setCelebratedTarget(null);
-    setHomeTourSeen(false);
+    setToursSeen({});
     setTargetCalories(estimateTargetCalories(DEFAULT_PROFILE));
     setTargetProteinG(estimateTargetProtein(DEFAULT_PROFILE));
     setMedicalVetoTriggered(false);
@@ -378,8 +384,11 @@ export function useHabitFitStore() {
   }, []);
 
   const markIntroSeen = useCallback(() => setIntroSeen(true), []);
-  const finishHomeTour = useCallback(() => setHomeTourSeen(true), []);
-  const replayHomeTour = useCallback(() => setHomeTourSeen(false), []);
+  const finishTabTour = useCallback((tab: MainTab) => {
+    setToursSeen((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  }, []);
+  const finishHomeTour = useCallback(() => finishTabTour("beranda"), [finishTabTour]);
+  const replayAllTours = useCallback(() => setToursSeen({}), []);
 
   const completeOnboarding = useCallback(() => {
     setOnboarded(true);
@@ -578,8 +587,10 @@ export function useHabitFitStore() {
     showGoalCelebration,
     dismissGoalCelebration,
     homeTourSeen,
+    toursSeen,
     finishHomeTour,
-    replayHomeTour,
+    finishTabTour,
+    replayAllTours,
     completeOnboarding,
     targetCalories,
     targetProteinG,

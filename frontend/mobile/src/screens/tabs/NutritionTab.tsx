@@ -152,7 +152,7 @@ export function NutritionTab({
       </div>
 
       {/* Target harian */}
-      <FlatCard className="p-5">
+      <FlatCard data-tour="nutri-target" className="p-5">
         <div className="flex items-center justify-between">
           <span className="text-[16px] font-semibold text-ink">Target harian</span>
           <span className="text-[13px] text-muted">Hari ini</span>
@@ -192,7 +192,7 @@ export function NutritionTab({
       </FlatCard>
 
       {/* Catat makanan */}
-      <section aria-label="Catat makanan" className="rounded-[26px] bg-surface p-5 shadow-card">
+      <section aria-label="Catat makanan" data-tour="nutri-log" className="rounded-[26px] bg-surface p-5 shadow-card">
         {scanning || (previewUrl && !visionResult) ? (
           <div role="status" aria-live="polite" className="flex items-center gap-4">
             {previewUrl && (
@@ -287,7 +287,7 @@ export function NutritionTab({
       </section>
 
       {/* Tercatat */}
-      <section className="flex flex-col gap-3">
+      <section data-tour="nutri-logged" className="flex flex-col gap-3">
         <SectionTitle title={`Tercatat Hari Ini (${loggedMeals.length})`} />
         {loggedMeals.length === 0 && (
           <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
@@ -336,7 +336,7 @@ export function NutritionTab({
       </section>
 
       {/* Disarankan Nutrition AI */}
-      <section className="flex flex-col gap-3">
+      <section data-tour="nutri-suggest" className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
           {aiPlan?.source === "ai" && (

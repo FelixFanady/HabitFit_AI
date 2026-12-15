@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { BarChart3, Calendar, Home, User, Utensils } from "lucide-react";
 import { GoalCelebration } from "../components/GoalCelebration";
+import { HomeTour } from "../components/HomeTour";
 import { InstallPwaBanner, OfflineBanner } from "../components/ui";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
+import { TAB_TOURS, TOUR_LABELS } from "../lib/tours";
 import { HomeTab } from "./tabs/HomeTab";
 import { NutritionTab } from "./tabs/NutritionTab";
 import { ProfileTab } from "./tabs/ProfileTab";
@@ -68,8 +70,6 @@ export function MainShell({
             profile={store.profile}
             coordinatorBanner={store.coordinatorBanner}
             aiPlan={store.aiPlan}
-            tourOpen={!store.homeTourSeen && !store.showGoalCelebration}
-            onTourFinish={store.finishHomeTour}
             goalPercent={store.goalPercent}
             weeklyRoutines={store.weeklyRoutines}
             activityDates={store.activityDates}
@@ -161,6 +161,15 @@ export function MainShell({
 
       {store.showGoalCelebration && (
         <GoalCelebration targetKg={store.profile.targetWeightKg} onClose={store.dismissGoalCelebration} />
+      )}
+
+      {!store.showGoalCelebration && !store.toursSeen[activeTab] && (
+        <HomeTour
+          key={activeTab}
+          steps={TAB_TOURS[activeTab]}
+          label={TOUR_LABELS[activeTab]}
+          onFinish={() => store.finishTabTour(activeTab)}
+        />
       )}
 
       <nav className="pb-safe pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 rounded-t-[28px] bg-surface shadow-nav">
