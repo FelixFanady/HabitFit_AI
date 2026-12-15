@@ -65,9 +65,12 @@ function findTarget(name: string): HTMLElement | null {
 export function HomeTour({
   onFinish,
   steps = HOME_TOUR_STEPS,
+  label = "Tur Beranda",
 }: {
   onFinish: () => void;
   steps?: TourStep[];
+  /** Nama tur untuk pembaca layar. Komponen ini dipakai untuk tur semua tab. */
+  label?: string;
 }) {
   const [index, setIndex] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
@@ -130,7 +133,7 @@ export function HomeTour({
   const back = () => setIndex((i) => Math.max(0, i - 1));
 
   return (
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Tur Beranda">
+    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label={label}>
       {/* Penangkap sentuhan agar Beranda tidak bisa ditekan selama tur */}
       <div className="absolute inset-0" />
 
