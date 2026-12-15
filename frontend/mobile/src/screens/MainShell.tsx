@@ -71,8 +71,6 @@ export function MainShell({
             coordinatorBanner={store.coordinatorBanner}
             aiPlan={store.aiPlan}
             goalPercent={store.goalPercent}
-            weeklyRoutines={store.weeklyRoutines}
-            activityDates={store.activityDates}
             targetCalories={store.targetCalories}
             consumedCalories={store.consumedCalories}
             remainingCalories={store.remainingCalories}

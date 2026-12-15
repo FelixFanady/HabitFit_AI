@@ -40,11 +40,11 @@ afterEach(() => {
 });
 
 describe("HomeTour", () => {
-  it("terdiri dari 5 langkah dan dimulai dari strip pekan dengan Shiba menyapa", () => {
-    expect(HOME_TOUR_STEPS).toHaveLength(5);
-    expect(title()).toBe("Pekan ini");
-    expect(pose()).toBe("friendly_greeting");
-    expect(container.textContent).toContain("1 dari 5");
+  it("terdiri dari 4 langkah dan dimulai dari ringkasan asupan hari ini", () => {
+    expect(HOME_TOUR_STEPS).toHaveLength(4);
+    expect(title()).toBe("Asupan hari ini");
+    expect(pose()).toBe("analyzing_data");
+    expect(container.textContent).toContain("1 dari 4");
   });
 
   it("menyorot bagian yang dijelaskan sesuai posisinya, lengkap dengan jarak tepi", () => {
@@ -56,23 +56,22 @@ describe("HomeTour", () => {
     expect((container.querySelector("[data-spotlight]") as HTMLElement).style.top).toBe("144px"); // 150 - 6
   });
 
-  it("melewati lima langkah berurutan dengan judul dan pose masing-masing, lalu Selesai", () => {
+  it("melewati empat langkah berurutan dengan judul dan pose masing-masing, lalu Selesai", () => {
     const titles = [title()];
     const poses = [pose()];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       click(button("Lanjut"));
       titles.push(title());
       poses.push(pose());
     }
-    expect(titles).toEqual(["Pekan ini", "Asupan hari ini", "Target Kamu", "Kata Coordinator AI", "Agenda Hari Ini"]);
+    expect(titles).toEqual(["Asupan hari ini", "Target Kamu", "Kata Coordinator AI", "Agenda Hari Ini"]);
     expect(poses).toEqual([
-      "friendly_greeting",
       "analyzing_data",
       "motivated_ready",
       "confident_orchestrator",
       "cheering_megaphone",
     ]);
-    expect(container.textContent).toContain("5 dari 5");
+    expect(container.textContent).toContain("4 dari 4");
     expect(onFinish).not.toHaveBeenCalled();
     click(button("Selesai"));
     expect(onFinish).toHaveBeenCalledOnce();
@@ -81,8 +80,8 @@ describe("HomeTour", () => {
   it("Kembali mundur satu langkah, dan Lewati hilang di langkah terakhir", () => {
     click(button("Lanjut"));
     click(container.querySelector('[aria-label="Kembali"]')!);
-    expect(title()).toBe("Pekan ini");
-    for (let i = 0; i < 4; i++) click(button("Lanjut"));
+    expect(title()).toBe("Asupan hari ini");
+    for (let i = 0; i < 3; i++) click(button("Lanjut"));
     expect(Array.from(container.querySelectorAll("button")).some((b) => b.textContent?.trim() === "Lewati")).toBe(false);
   });
 
@@ -95,10 +94,10 @@ describe("HomeTour", () => {
   });
 
   it("bila bagian yang disorot tidak ada, layar digelapkan penuh dan penjelasan tetap tampil", () => {
-    document.querySelector('[data-tour="week"]')?.remove();
+    document.querySelector('[data-tour="summary"]')?.remove();
     act(() => root.render(<HomeTour onFinish={onFinish} key="baru" />));
     expect(container.querySelector("[data-spotlight]")).toBeNull();
-    expect(title()).toBe("Pekan ini");
+    expect(title()).toBe("Asupan hari ini");
   });
 
   it("dapat menjalankan langkah dan label tur khusus tab lain", () => {

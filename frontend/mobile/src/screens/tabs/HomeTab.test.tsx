@@ -2,9 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HomeTab } from "./HomeTab";
-import { weekDays } from "../../components/WeekActivityStrip";
-import { todayISO } from "../../lib/health";
-import { weekdayName } from "../../lib/schedule";
+import { TAB_TOURS } from "../../lib/tours";
 import type { AgendaItem, AiPlan, UserProfile } from "../../types/habitfit";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,7 +58,7 @@ let root: Root;
 
 const render = (
   agendas: AgendaItem[],
-  extra: Partial<{ activityDates: string[]; goalPercent: number }> = {}
+  extra: Partial<{ goalPercent: number }> = {}
 ) =>
   act(() =>
     root.render(
@@ -69,8 +67,6 @@ const render = (
         coordinatorBanner={longBanner}
         aiPlan={plan}
         goalPercent={extra.goalPercent ?? 0}
-        weeklyRoutines={[]}
-        activityDates={extra.activityDates ?? []}
         targetCalories={2000}
         consumedCalories={0}
         remainingCalories={2000}
@@ -123,42 +119,6 @@ describe("Beranda: kartu Coordinator AI ringkas", () => {
     expect(container.textContent).toContain("Geser ke bawah untuk melihat 2 lagi");
   });
 
-  it("strip pekan: menyentuh hari ke depan menampilkan jadwalnya, hari lampau menampilkan catatan", () => {
-    const now = new Date();
-    const days = weekDays(now);
-    const future = days.find((d) => todayISO(d) > todayISO(now));
-    const past = days.find((d) => todayISO(d) < todayISO(now));
-    const routine = {
-      id: "r1", title: "Jogging ringan AI", dayOfWeek: future ? weekdayName(future) : "Senin",
-      timeLabel: "06.00", durationMinutes: 30, icon: "run" as const,
-    };
-    act(() =>
-      root.render(
-        <HomeTab
-          profile={profile} coordinatorBanner={longBanner} aiPlan={plan} goalPercent={0}
-          weeklyRoutines={[routine]} activityDates={past ? [todayISO(past)] : []}
-          targetCalories={2000} consumedCalories={0} remainingCalories={2000} targetProteinG={90}
-          consumedProtein={0} agendas={[agenda(1)]} latestWeight={72} streakDays={0}
-          onToggleAgenda={() => undefined} onSwitchTab={() => undefined} onNotify={() => undefined}
-        />
-      )
-    );
-    const pick = (d: Date) =>
-      act(() => (container.querySelector(`[aria-label^="${weekdayName(d)} ${d.getDate()}"]`) as HTMLElement)
-        .dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    if (future) {
-      pick(future);
-      expect(container.textContent).toContain("Jogging ringan AI");
-      expect(container.textContent).toContain("Agenda 1"); // rutinitas harian dari 5 AI berulang
-    }
-    if (past) {
-      pick(past);
-      expect(container.textContent).toContain("Ada aktivitas tercatat di hari ini.");
-      expect(container.textContent).not.toContain("Jogging ringan AI");
-    }
-    expect(container.textContent).toContain("Pekan ini aktif");
-  });
-
   it("Shiba menemani kartu Target Kamu dan posenya mengikuti kemajuan", () => {
     const poseOf = () => container.querySelector("img[data-pose]")?.getAttribute("data-pose");
     render([], { goalPercent: 0 });
@@ -173,11 +133,13 @@ describe("Beranda: kartu Coordinator AI ringkas", () => {
     expect(container.querySelector("img[data-pose]")?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("kelima bagian yang dijelaskan tur ada di Beranda", () => {
+  it("semua bagian yang dijelaskan tur ada di Beranda dan strip pekan sudah dihapus", () => {
     render([agenda(1)]);
-    for (const target of ["week", "summary", "target", "coordinator", "agenda"]) {
-      expect(container.querySelector(`[data-tour="${target}"]`), `data-tour=${target}`).not.toBeNull();
+    for (const step of TAB_TOURS.beranda) {
+      expect(container.querySelector(`[data-tour="${step.target}"]`), `data-tour=${step.target}`).not.toBeNull();
     }
+    expect(container.querySelector('[data-tour="week"]')).toBeNull();
+    expect(container.textContent).not.toContain("Pekan ini aktif");
   });
 
   it("tur Beranda hanya tampil saat diminta", () => {

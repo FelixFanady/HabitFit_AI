@@ -13,12 +13,6 @@ export interface TourStep {
 
 export const HOME_TOUR_STEPS: TourStep[] = [
   {
-    target: "week",
-    pose: "friendly_greeting",
-    title: "Pekan ini",
-    body: "Ini strip pekanmu. Titik hijau berarti kamu aktif di hari itu, titik biru berarti ada jadwal latihan. Sentuh tanggal untuk melihat jadwalnya.",
-  },
-  {
     target: "summary",
     pose: "analyzing_data",
     title: "Asupan hari ini",

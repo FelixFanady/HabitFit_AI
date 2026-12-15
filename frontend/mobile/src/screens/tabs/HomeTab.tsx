@@ -1,15 +1,12 @@
-import { useState } from "react";
 import { Bell, Check, Flame, Sparkles } from "lucide-react";
 import { HomeTour } from "../../components/HomeTour";
 import { ShibaMascot } from "../../components/ShibaMascot";
 import { poseForGoal } from "../../lib/shiba";
-import { AgentPill, MedicalDisclaimer, SectionTitle, sameDay } from "../../components/ui";
+import { AgentPill, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import { ScrollList } from "../../components/ScrollList";
-import { WeekActivityStrip, countActiveDays } from "../../components/WeekActivityStrip";
 import { computeBmi } from "../../lib/api";
-import { clipText, oneSentence, planKeyword, summarizeAdjustments, todayISO } from "../../lib/health";
-import { weekdayName } from "../../lib/schedule";
-import type { AgendaItem, AgentDomain, AiPlan, MainTab, UserProfile, WeeklyRoutine } from "../../types/habitfit";
+import { clipText, oneSentence, planKeyword, summarizeAdjustments } from "../../lib/health";
+import type { AgendaItem, AiPlan, MainTab, UserProfile } from "../../types/habitfit";
 
 function greeting() {
   const h = new Date().getHours();
@@ -24,8 +21,6 @@ export function HomeTab({
   coordinatorBanner,
   aiPlan,
   goalPercent,
-  weeklyRoutines,
-  activityDates,
   targetCalories,
   consumedCalories,
   remainingCalories,
@@ -45,8 +40,6 @@ export function HomeTab({
   aiPlan: AiPlan | null;
   /** Kemajuan menuju berat target, 0 sampai 100. Menentukan pose Shiba. */
   goalPercent: number;
-  weeklyRoutines: WeeklyRoutine[];
-  activityDates: string[];
   targetCalories: number;
   consumedCalories: number;
   remainingCalories: number;
@@ -62,35 +55,8 @@ export function HomeTab({
   tourOpen?: boolean;
   onTourFinish?: () => void;
 }) {
-  const [selectedDay, setSelectedDay] = useState(new Date());
   const completedCount = agendas.filter((a) => a.isCompleted).length;
-  const now = new Date();
-  const isToday = sameDay(selectedDay, now);
-  const isPast = todayISO(selectedDay) < todayISO(now);
-  const selectedWeekday = weekdayName(selectedDay);
-  const selectedHadActivity = activityDates.includes(todayISO(selectedDay));
-  const weekActive = countActiveDays(activityDates, now);
-  const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-  const agendaTitle = isToday
-    ? `Agenda Hari Ini (${completedCount}/${agendas.length})`
-    : `${selectedWeekday}, ${selectedDay.getDate()} ${MONTH_SHORT[selectedDay.getMonth()]}`;
-  // Hari lain: latihan mingguan Fitness AI + rutinitas dari 5 AI (hanya hari ke depan).
-  const dayRows: { key: string; time: string; title: string; subtitle: string; agent: AgentDomain }[] = isPast
-    ? []
-    : [
-        ...weeklyRoutines
-          .filter((r) => r.dayOfWeek === selectedWeekday)
-          .map((r) => ({
-            key: r.id,
-            time: r.timeLabel,
-            title: r.title,
-            subtitle: `${r.durationMinutes} mnt · Latihan mingguan`,
-            agent: "fitness" as AgentDomain,
-          })),
-        ...agendas
-          .filter((a) => a.source !== "manual")
-          .map((a) => ({ key: a.id, time: a.timeLabel, title: a.title, subtitle: a.subtitle, agent: a.agent })),
-      ].sort((a, b) => a.time.localeCompare(b.time));
+  const agendaTitle = `Agenda Hari Ini (${completedCount}/${agendas.length})`;
   const calPct =
     targetCalories > 0 ? Math.min(100, Math.round((consumedCalories / targetCalories) * 100)) : 0;
   const bmi = computeBmi(profile);
@@ -136,18 +102,6 @@ export function HomeTab({
             {initial}
           </button>
         </div>
-      </div>
-
-      <div data-tour="week">
-        <WeekActivityStrip
-          selected={selectedDay}
-          onSelect={setSelectedDay}
-          activityDates={activityDates}
-          scheduledWeekdays={weeklyRoutines.map((r) => r.dayOfWeek)}
-        />
-        <p className="mt-1 text-center text-[12px] font-medium text-ink/70">
-          Pekan ini aktif {weekActive} dari 7 hari
-        </p>
       </div>
 
       {/* Kartu sorotan */}
@@ -258,76 +212,48 @@ export function HomeTab({
           actionLabel="Lihat jadwal"
           onAction={() => onSwitchTab("jadwal")}
         />
-        {isToday ? (
-          agendas.length === 0 ? (
-            <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
-              Belum ada agenda. Susun rencana dari tab Profil, atau tambah agenda manual di tab Jadwal.
-            </p>
-          ) : (
-            <ScrollList count={agendas.length} label="Agenda hari ini">
-              {agendas.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onToggleAgenda(item.id)}
-                  className="flex h-[70px] w-full shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 text-left shadow-card"
-                >
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${
-                      item.isCompleted
-                        ? "border-brand-orange bg-brand-orange text-white"
-                        : "border-border text-muted"
-                    }`}
-                  >
-                    {item.isCompleted ? (
-                      <Check className="h-5 w-5" />
-                    ) : (
-                      <span className="text-[11px] font-semibold tabular-nums">{item.timeLabel}</span>
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`truncate text-[15px] font-medium ${
-                        item.isCompleted ? "text-muted line-through" : "text-ink"
-                      }`}
-                    >
-                      {item.title}
-                    </p>
-                    <p className="truncate text-[13px] text-muted">
-                      {item.timeLabel} · {item.subtitle}
-                    </p>
-                  </div>
-                  <AgentPill agent={item.agent} />
-                </button>
-              ))}
-            </ScrollList>
-          )
-        ) : dayRows.length > 0 ? (
-          <ScrollList count={dayRows.length} label={`Jadwal ${selectedWeekday}`}>
-            {dayRows.map((row) => (
-              <div
-                key={row.key}
-                className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
+        {agendas.length === 0 ? (
+          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
+            Belum ada agenda. Susun rencana dari tab Profil, atau tambah agenda manual di tab Jadwal.
+          </p>
+        ) : (
+          <ScrollList count={agendas.length} label="Agenda hari ini">
+            {agendas.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onToggleAgenda(item.id)}
+                className="flex h-[70px] w-full shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 text-left shadow-card"
               >
-                <span className="w-12 shrink-0 text-[13px] font-semibold tabular-nums text-ink">
-                  {row.time}
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${
+                    item.isCompleted
+                      ? "border-brand-orange bg-brand-orange text-white"
+                      : "border-border text-muted"
+                  }`}
+                >
+                  {item.isCompleted ? (
+                    <Check className="h-5 w-5" />
+                  ) : (
+                    <span className="text-[11px] font-semibold tabular-nums">{item.timeLabel}</span>
+                  )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium text-ink">{row.title}</p>
-                  <p className="truncate text-[13px] text-muted">{row.subtitle}</p>
+                  <p
+                    className={`truncate text-[15px] font-medium ${
+                      item.isCompleted ? "text-muted line-through" : "text-ink"
+                    }`}
+                  >
+                    {item.title}
+                  </p>
+                  <p className="truncate text-[13px] text-muted">
+                    {item.timeLabel} · {item.subtitle}
+                  </p>
                 </div>
-                <AgentPill agent={row.agent} />
-              </div>
+                <AgentPill agent={item.agent} />
+              </button>
             ))}
           </ScrollList>
-        ) : (
-          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
-            {isPast
-              ? selectedHadActivity
-                ? "Ada aktivitas tercatat di hari ini."
-                : "Tidak ada catatan di hari ini."
-              : "Belum ada jadwal untuk hari ini."}
-          </p>
         )}
       </section>
 
