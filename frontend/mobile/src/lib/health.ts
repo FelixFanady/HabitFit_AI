@@ -145,7 +145,7 @@ export function buildLocalPlan(profile: UserProfile, sourceNote?: string): AiPla
   return {
     source: "local",
     sourceNote,
-    summary: `Estimasi kebutuhan sekitar ${kcal} kkal per hari. Rencana ini simulasi lokal sampai konsultasi AI berhasil.`,
+    summary: `Hari ini fokus makan seimbang sekitar ${kcal} kkal dan jalan kaki 30 menit.`,
     nutrition: nutrition.slice(0, 3),
     movement: ["Jalan cepat atau jogging ringan 30 menit"],
     habit: ["Minum 8 gelas air", "Tidur sebelum pukul 22.30"],
@@ -220,6 +220,29 @@ export function oneSentence(text: string, maxChars = 140): string {
   if (first.length <= maxChars) return first;
   const cut = first.slice(0, maxChars - 1).replace(/\s+\S*$/, "").replace(/[,;:\-–\s]+$/, "");
   return `${cut}…`;
+}
+
+const CLAUSE_BREAKS = [",", ";", " dan ", " serta ", " lalu ", " agar ", " supaya "];
+
+/**
+ * Pesan Coordinator di Beranda: satu kalimat utuh diakhiri titik, tanpa elipsis. Kalimat yang
+ * terlalu panjang dipotong di batas anak kalimat agar tetap terbaca lengkap. Sama dengan
+ * `coordinator_message` di backend, dipakai juga untuk ringkasan lama yang sudah tersimpan.
+ */
+export function coordinatorLine(text: string, maxChars = 110): string {
+  const flat = text.replace(/[*_`#]+/g, "").replace(/\s+/g, " ").trim();
+  let first = (flat.split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/)[0] ?? flat).replace(/…+$/, "").trim();
+  if (!first) return "";
+  if (first.length > maxChars) {
+    const head = first.slice(0, maxChars);
+    const cut = Math.max(...CLAUSE_BREAKS.map((mark) => head.lastIndexOf(mark)));
+    first = (cut >= maxChars * 0.4 ? head.slice(0, cut) : head.replace(/\s+\S*$/, "")).replace(
+      /[,;:\-–\s]+$/,
+      ""
+    );
+  }
+  if (!/[.!?]$/.test(first)) first += ".";
+  return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
 const FILLER_START =

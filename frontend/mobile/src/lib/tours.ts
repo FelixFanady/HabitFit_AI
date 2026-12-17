@@ -34,26 +34,26 @@ export const TAB_TOURS: Record<MainTab, TourStep[]> = {
     {
       target: "jadwal-calendar",
       pose: "friendly_greeting",
-      title: "Kalender",
-      body: "Titik biru berarti ada jadwal latihan, titik hijau berarti kamu aktif. Sentuh tanggal untuk melihatnya.",
+      title: "Pekan ini",
+      body: "Sentuh tanggal untuk melihat jadwalnya. Tekan Sebulan untuk membuka kalender penuh.",
     },
     {
       target: "jadwal-day",
       pose: "inspecting_checklist",
       title: "Jadwal hari itu",
-      body: "Latihan dan rutinitas dari lima AI untuk tanggal yang kamu pilih.",
-    },
-    {
-      target: "jadwal-ai",
-      pose: "conducting_orbs",
-      title: "Saran dari 5 AI",
-      body: "Kata kunci singkat dari setiap agen.",
+      body: "Urut sesuai jam. Ketuk agenda untuk mencentang, atau Mulai untuk latihan.",
     },
     {
       target: "jadwal-weekly",
       pose: "power_up_boost",
       title: "Latihan mingguan",
-      body: "Jadwal latihan dari Fitness AI. Tambah agenda sendiri lewat tombol + di atas.",
+      body: "Geser ke samping untuk melihat semua latihan dari Fitness AI.",
+    },
+    {
+      target: "jadwal-ai",
+      pose: "conducting_orbs",
+      title: "Saran dari 5 AI",
+      body: "Geser kata kunci tiap agen, lalu ketuk untuk melihat penjelasannya.",
     },
   ],
   progres: [

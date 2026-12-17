@@ -94,11 +94,15 @@ afterEach(() => {
 });
 
 describe("Beranda: kartu Coordinator AI ringkas", () => {
-  it("menampilkan satu kalimat pendek dan tidak ada pertanyaan agen", () => {
+  it("menampilkan satu kalimat utuh tanpa elipsis dan tidak ada pertanyaan agen", () => {
     render([]);
-    const card = Array.from(container.querySelectorAll("p")).find((p) => p.className.includes("line-clamp-2"))!;
-    expect(card.textContent!.length).toBeLessThanOrEqual(80);
-    expect(card.textContent).not.toContain("Kalimat kedua");
+    const message = container.querySelector("[data-coordinator-message]")!;
+    expect(message.textContent).toBe(
+      "Rencana hari ini disusun dengan defisit kalori kecil, protein tinggi, jogging ringan setiap pagi."
+    );
+    expect(message.textContent).not.toContain("…");
+    expect(message.className).not.toContain("line-clamp");
+    expect(container.textContent).not.toContain("Kalimat kedua");
     expect(container.textContent).not.toContain("nyeri ulu hati");
   });
 

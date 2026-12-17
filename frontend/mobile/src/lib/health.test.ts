@@ -4,6 +4,7 @@ import {
   buildLocalPlan,
   buildProgressNote,
   computeStreak,
+  coordinatorLine,
   estimateTargetCalories,
   keyPhrase,
   oneSentence,
@@ -130,6 +131,25 @@ describe("parseAiPlan", () => {
 describe("todayISO", () => {
   it("memakai tanggal lokal dengan nol di depan", () => {
     expect(todayISO(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("coordinatorLine", () => {
+  it("kalimat pendek diberi titik dan huruf kapital", () => {
+    expect(coordinatorLine("hari ini fokus jalan kaki 30 menit")).toBe("Hari ini fokus jalan kaki 30 menit.");
+  });
+
+  it("kalimat panjang dipotong di batas anak kalimat, bukan di tengah kata", () => {
+    const text =
+      "Hari ini fokus makan teratur empat kali dengan porsi kecil yang aman untuk lambung, " +
+      "lalu jalan kaki ringan tiga puluh menit setelah makan malam agar pencernaan lancar";
+    expect(coordinatorLine(text)).toBe(
+      "Hari ini fokus makan teratur empat kali dengan porsi kecil yang aman untuk lambung."
+    );
+  });
+
+  it("elipsis dari model diganti titik", () => {
+    expect(coordinatorLine("Jaga porsi makan…")).toBe("Jaga porsi makan.");
   });
 });
 

@@ -5,7 +5,7 @@ import { poseForGoal } from "../../lib/shiba";
 import { AgentPill, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import { ScrollList } from "../../components/ScrollList";
 import { computeBmi } from "../../lib/api";
-import { oneSentence } from "../../lib/health";
+import { coordinatorLine } from "../../lib/health";
 import { upcomingAgendas } from "../../lib/notifications";
 import type { AgendaItem, AiPlan, MainTab, UserProfile } from "../../types/habitfit";
 
@@ -208,8 +208,8 @@ export function HomeTab({
           <p className="text-[13px] font-semibold text-brand-blue">
             {aiPlan?.source === "local" ? "Simulasi lokal" : "Coordinator AI"}
           </p>
-          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink">
-            {oneSentence(coordinatorBanner, 80)}
+          <p data-coordinator-message className="mt-0.5 break-words text-[14px] leading-snug text-ink">
+            {coordinatorLine(coordinatorBanner)}
           </p>
           {aiPlan?.source === "local" && (
             <p className="mt-1 text-[12px] leading-snug text-brand-orangeDark">Bukan hasil AI.</p>

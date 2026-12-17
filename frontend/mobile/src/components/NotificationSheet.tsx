@@ -179,9 +179,6 @@ export function NotificationSheet({
               <Send className="h-4 w-4" aria-hidden />
               {testSent ? "Terkirim, cek notifikasimu" : "Kirim notifikasi tes"}
             </button>
-            <p className="text-center text-[11px] leading-snug text-muted">
-              Pengingat berjalan selama aplikasi terbuka atau masih aktif di latar.
-            </p>
           </section>
         )}
       </div>

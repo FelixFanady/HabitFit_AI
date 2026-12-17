@@ -107,6 +107,9 @@ describe("Jadwal berisi saran 5 AI", () => {
     expect(container.textContent).toContain("Sarapan protein");
     expect(container.textContent).toContain("Agenda manual saya");
 
+    // Tanggal di luar pekan ini ada di tampilan sebulan.
+    act(() => (container.querySelector('[aria-label="Tampilkan sebulan"]') as HTMLElement)
+      .dispatchEvent(new MouseEvent("click", { bubbles: true })));
     const pick = (day: number) =>
       act(() => (container.querySelector(`[aria-label="${day} ${["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"][now.getMonth()]}"]`) as HTMLElement)
         .dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -121,24 +124,51 @@ describe("Jadwal berisi saran 5 AI", () => {
     }
   });
 
-  it("daftar menampilkan maksimal 3 baris dan sisanya bisa digulir", () => {
+  it("hanya halaman yang di-scroll ke bawah: tidak ada daftar dengan scroll vertikal di dalam", () => {
     const many: WeeklyRoutine[] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"].map((day, i) => ({
       id: `w${i}`, title: `Latihan ${i}`, dayOfWeek: day, timeLabel: "06.00", durationMinutes: 30, icon: "run" as const,
     }));
     render(plan, many);
+    expect(container.querySelectorAll(".overflow-y-auto").length).toBe(0);
+    expect(container.textContent).not.toContain("Geser ke bawah");
+    // Latihan mingguan dan saran AI digeser ke samping.
     const weekly = container.querySelector('[aria-label="Latihan mingguan"]') as HTMLElement;
     const suggestions = container.querySelector('[aria-label="Saran dari 5 AI"]') as HTMLElement;
-    // 3 baris x 70px + 2 jarak 10px + padding 8px = 238px
-    expect(weekly.style.maxHeight).toBe("238px");
-    expect(suggestions.style.maxHeight).toBe("238px");
-    expect(weekly.className).toContain("overflow-y-auto");
-    expect(container.textContent).toContain("Geser ke bawah untuk melihat 2 lagi");
+    expect(weekly.className).toContain("overflow-x-auto");
+    expect(suggestions.className).toContain("overflow-x-auto");
+    expect(weekly.querySelectorAll("button").length).toBe(5);
   });
 
-  it("daftar dengan 3 baris atau kurang tidak menampilkan petunjuk geser", () => {
-    render(plan, routines); // 2 latihan mingguan
-    const weekly = container.querySelector('[aria-label="Latihan mingguan"]') as HTMLElement;
-    expect(weekly.getAttribute("tabindex")).toBeNull();
+  it("kalender awalnya sepekan dan bisa dibuka menjadi sebulan", () => {
+    render(plan, routines);
+    const days = () => container.querySelectorAll('[data-tour="jadwal-calendar"] button[aria-pressed]').length;
+    expect(days()).toBe(7);
+    act(() => (container.querySelector('[aria-label="Tampilkan sebulan"]') as HTMLElement)
+      .dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const now = new Date();
+    expect(days()).toBe(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
+  });
+
+  it("chip saran AI membuka penjelasan lengkap agen", () => {
+    render(plan, routines);
+    const chip = container.querySelector('[aria-label^="Nutrisi: Porsi kecil sering"]') as HTMLElement;
+    act(() => chip.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const sheet = document.querySelector('[role="dialog"][aria-label="Nutrition AI"]');
+    expect(sheet?.textContent).toContain("Makan 4 kali");
+  });
+
+  it("latihan hari ini di jadwal harian membuka latihan terpandu", () => {
+    const onOpenWorkout = vi.fn();
+    act(() =>
+      root.render(
+        <ScheduleTab aiPlan={plan} weeklyRoutines={routines} agendas={[]} activityDates={[]}
+          onAddAgenda={() => undefined} onReplan={onReplan} onBack={() => undefined} onOpenWorkout={onOpenWorkout} />
+      )
+    );
+    const day = container.querySelector('[data-tour="jadwal-day"]')!;
+    const start = day.querySelector('[aria-label="Mulai latihan Jogging pagi AI"]') as HTMLElement;
+    act(() => start.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(onOpenWorkout).toHaveBeenCalledWith(routines[0]);
   });
 
   it("tanpa jadwal mingguan menawarkan susun ulang rencana", () => {

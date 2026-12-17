@@ -17,7 +17,7 @@ from .openrouter_client import ChatResponse, OpenRouterClient, OpenRouterError
 from .safety import apply_safety_guard, guard_food_result
 from .meals import normalize_meal_suggestions
 from .schedule import normalize_weekly_schedule
-from .summary import extract_summary, normalize_keywords, shorten_to_one_sentence
+from .summary import coordinator_message, extract_summary, normalize_keywords
 from .subagents.behavioral_ai import AGENT as BEHAVIORAL_AGENT
 from .subagents.fitness_ai import AGENT as FITNESS_AGENT
 from .subagents.medical_ai import AGENT as MEDICAL_AGENT
@@ -186,7 +186,12 @@ chain-of-thought. Do not repeat every specialist recommendation; consolidate ove
 and keep only actions that matter today.
 
 Formatting is mandatory even inside JSON strings: do not use Markdown tables,
-pipe-delimited rows, grids, or long copied paragraphs. Keep `summary` to exactly 1 very short sentence (maximum 12 words, plain language, no jargon); each `keywords` value is a keyword phrase of at most 4 words (not a sentence) that names the main point of that area, for example "Defisit kecil, protein tinggi" or "Jogging ringan 30 menit";
+pipe-delimited rows, grids, or long copied paragraphs. `summary` is the Coordinator AI
+message on the user's home screen: exactly 1 complete, warm Indonesian sentence that
+speaks to the user as "kamu", 8 to 16 words, naming today's 1 or 2 most important actions
+in everyday words, for example "Hari ini fokus makan teratur 4 kali dan jalan kaki 30 menit."
+Do not use medical jargon, disclaimers, or generic advice such as "konsultasi medis
+bertahap"; mention a doctor only when Medical AI flagged a symptom that needs one. Each `keywords` value is a keyword phrase of at most 4 words (not a sentence) that names the main point of that area, for example "Defisit kecil, protein tinggi" or "Jogging ringan 30 menit";
 limit `safety_notes` to 4 items; limit each `today_plan` category to 3 concise actions;
 limit `tracking` to 5 items and `questions` to 3 high-value questions. The complete
 synthesis should stay below 450 Indonesian words.
@@ -233,7 +238,7 @@ Return valid JSON only with these keys:
             }
 
         if isinstance(plan.get("summary"), str):
-            plan["summary"] = shorten_to_one_sentence(plan["summary"], 100)
+            plan["summary"] = coordinator_message(plan["summary"])
         plan["keywords"] = normalize_keywords(plan.get("keywords"))
         plan["weekly_schedule"] = normalize_weekly_schedule(plan.get("weekly_schedule"))
         plan["meal_suggestions"] = normalize_meal_suggestions(

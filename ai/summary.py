@@ -65,6 +65,30 @@ def extract_summary(markdown_text: str, max_chars: int = MAX_SUMMARY_CHARS) -> s
     return summary or FALLBACK_SUMMARY
 
 
+MAX_COORDINATOR_CHARS = 110
+_CLAUSE_BREAKS = (",", ";", " dan ", " serta ", " lalu ", " agar ", " supaya ")
+
+
+def coordinator_message(text: object, max_chars: int = MAX_COORDINATOR_CHARS) -> str:
+    """Pesan Coordinator di Beranda: satu kalimat utuh yang diakhiri titik, tanpa elipsis.
+
+    Bila model menulis terlalu panjang, kalimat dipotong di batas anak kalimat (koma, "dan",
+    "agar", ...) supaya yang tersisa tetap kalimat lengkap, bukan potongan kata.
+    """
+    flat = _strip_markdown(" ".join(str(text or "").split()))
+    first = _SENTENCE_END_RE.split(flat, maxsplit=1)[0].strip().rstrip("…")
+    if not first:
+        return ""
+    if len(first) > max_chars:
+        head = first[:max_chars]
+        cut = max(head.rfind(mark) for mark in _CLAUSE_BREAKS)
+        first = head[:cut] if cut >= max_chars * 0.4 else head.rsplit(" ", 1)[0]
+        first = first.rstrip(",;:-– ")
+    if first[-1] not in ".!?":
+        first += "."
+    return first[0].upper() + first[1:]
+
+
 KEYWORD_FIELDS = ("nutrition", "safety", "movement", "habit", "progress")
 MAX_KEYWORD_WORDS = 5
 MAX_KEYWORD_CHARS = 36
