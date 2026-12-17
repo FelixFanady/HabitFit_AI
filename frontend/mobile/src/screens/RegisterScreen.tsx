@@ -19,7 +19,7 @@ export function RegisterScreen({
   onFillSample: () => void;
   onSubmit: (
     data: { name: string; email: string; password: string },
-    mode: Mode
+    mode: Mode,
   ) => Promise<AuthResult>;
 }) {
   const [mode, setMode] = useState<Mode>("signup");
@@ -75,8 +75,9 @@ export function RegisterScreen({
           {isLogin ? "Selamat datang kembali" : "Mulai hidup lebih sehat"}
         </h1>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          Lima pendamping AI menyusun rencana nutrisi, latihan, dan kebiasaan khusus untukmu.
-          Medical AI memeriksa lebih dulu agar usulan tetap dalam batas aman.
+          Lima pendamping AI menyusun rencana nutrisi, latihan, dan kebiasaan
+          khusus untukmu. Medical AI memeriksa lebih dulu agar usulan tetap
+          dalam batas aman.
         </p>
       </div>
 
@@ -84,7 +85,10 @@ export function RegisterScreen({
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {!isLogin && (
             <div>
-              <label htmlFor="name-input" className="text-xs font-semibold text-ink">
+              <label
+                htmlFor="name-input"
+                className="text-xs font-semibold text-ink"
+              >
                 Nama panggilan
               </label>
               <input
@@ -100,7 +104,10 @@ export function RegisterScreen({
           )}
 
           <div>
-            <label htmlFor="email-input" className="text-xs font-semibold text-ink">
+            <label
+              htmlFor="email-input"
+              className="text-xs font-semibold text-ink"
+            >
               Email
             </label>
             <input
@@ -117,7 +124,10 @@ export function RegisterScreen({
           </div>
 
           <div>
-            <label htmlFor="password-input" className="text-xs font-semibold text-ink">
+            <label
+              htmlFor="password-input"
+              className="text-xs font-semibold text-ink"
+            >
               Kata sandi
             </label>
             <div className="relative mt-1.5">
@@ -127,7 +137,7 @@ export function RegisterScreen({
                 autoComplete={isLogin ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                placeholder="········"
                 className="h-12 w-full rounded-2xl border border-transparent bg-canvas pl-4 pr-11 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
               />
               <button
@@ -136,10 +146,16 @@ export function RegisterScreen({
                 onClick={() => setShowPassword((prev) => !prev)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-muted hover:text-ink"
               >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                {showPassword ? (
+                  <EyeOff className="h-5 w-5" />
+                ) : (
+                  <Eye className="h-5 w-5" />
+                )}
               </button>
             </div>
-            {!isLogin && <p className="mt-1 text-xs text-muted">Minimal 6 karakter.</p>}
+            {!isLogin && (
+              <p className="mt-1 text-xs text-muted">Minimal 6 karakter.</p>
+            )}
           </div>
 
           {!isLogin && (
@@ -151,8 +167,8 @@ export function RegisterScreen({
                 className="mt-0.5 h-4 w-4 shrink-0 accent-brand-orange"
               />
               <span>
-                Saya setuju data kesehatan saya diproses layanan AI pihak ketiga untuk menyusun
-                rencana.
+                Saya setuju data kesehatan saya diproses layanan AI pihak ketiga
+                untuk menyusun rencana.
               </span>
             </label>
           )}
@@ -200,8 +216,8 @@ export function RegisterScreen({
           </button>
         )}
         <p className="px-2 text-center text-xs leading-normal text-muted">
-          Data kesehatan tersimpan di perangkat ini. Server hanya menyimpan email dan hash kata
-          sandi.
+          Data kesehatan tersimpan di perangkat ini. Server hanya menyimpan
+          email dan hash kata sandi.
         </p>
         <MedicalDisclaimer />
       </div>

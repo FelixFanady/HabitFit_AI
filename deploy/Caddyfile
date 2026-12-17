@@ -1,7 +1,5 @@
 # Caddy untuk HabitFit. Domain diambil dari HABITFIT_DOMAIN di .env.
 # Sertifikat Let's Encrypt diambil dan diperpanjang otomatis; http:// dialihkan ke https://.
-# Let's Encrypt tidak menerbitkan sertifikat untuk alamat IP polos, jadi pakai nama domain,
-# mis. 70-153-139-72.sslip.io (gratis, langsung menunjuk ke IP itu) atau nama DNS Azure.
 
 {$HABITFIT_DOMAIN} {
 	encode zstd gzip
