@@ -19,6 +19,20 @@ class FoodVisionBase64Request(BaseModel):
     privacy: dict[str, Any] = Field(default_factory=dict)
 
 
+class WorkoutRequest(BaseModel):
+    profile: dict[str, Any]
+    privacy: dict[str, Any] = Field(default_factory=dict)
+    routine: dict[str, Any] = Field(default_factory=dict)
+
+
+class DailyMealsRequest(BaseModel):
+    profile: dict[str, Any]
+    privacy: dict[str, Any] = Field(default_factory=dict)
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    targets: dict[str, Any] = Field(default_factory=dict)
+    avoid: list[str] = Field(default_factory=list, max_length=10)
+
+
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)

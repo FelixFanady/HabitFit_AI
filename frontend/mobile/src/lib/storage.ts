@@ -1,10 +1,13 @@
 import type {
   AgendaItem,
   AiPlan,
+  DailyIntake,
+  DailyMeals,
   MainTab,
   MealLog,
   UserProfile,
   WeightEntry,
+  WorkoutPlan,
 } from "../types/habitfit";
 
 export const STORAGE_KEY = "habitfit_pwa_state_v2";
@@ -37,6 +40,14 @@ export interface PersistedState {
   loggedMeals: MealLog[];
   weightHistory: WeightEntry[];
   activityDates: string[];
+  /** Pengingat agenda lewat notifikasi sistem dinyalakan dari lonceng Beranda. */
+  notificationsEnabled?: boolean;
+  /** Total kalori dan protein per tanggal (YYYY-MM-DD) untuk tab Progres. */
+  dailyIntake?: Record<string, DailyIntake>;
+  /** Menu harian terakhir dari Nutrition AI. */
+  dailyMeals?: DailyMeals | null;
+  /** Sesi latihan terpandu dari Fitness AI, dengan kunci `workoutKey`. */
+  workoutPlans?: Record<string, WorkoutPlan>;
 }
 
 export function loadState(): Partial<PersistedState> | null {

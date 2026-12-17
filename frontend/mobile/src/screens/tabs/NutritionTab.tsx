@@ -6,7 +6,9 @@ import {
   Image as ImageIcon,
   Leaf,
   Loader2,
+  PlayCircle,
   Plus,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -14,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { ShibaMascot } from "../../components/ShibaMascot";
+import { youtubeSearchUrl } from "../../lib/coach";
 import { CalorieRingSvg, FlatCard, IconDot, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import type {
   AiPlan,
@@ -61,7 +64,15 @@ export function NutritionTab({
   onScanPhoto,
   onOpenProfile,
   onReplan,
+  dailyMealsFresh = false,
+  dailyMealsStatus = "idle",
+  onEnsureDailyMeals,
 }: {
+  /** Saran menu sudah menu harian dari Nutrition AI untuk hari ini. */
+  dailyMealsFresh?: boolean;
+  dailyMealsStatus?: "idle" | "loading" | "error";
+  /** Minta menu hari ini ke Nutrition AI (sekali per hari). `force` membuat menu baru. */
+  onEnsureDailyMeals?: (force?: boolean) => void;
   profile: UserProfile;
   aiPlan: AiPlan | null;
   targetCalories: number;
@@ -91,6 +102,14 @@ export function NutritionTab({
     targetProteinG > 0 ? Math.min(100, Math.round((consumedProtein / targetProteinG) * 100)) : 0;
   const proteinGap = Math.max(0, Math.round(targetProteinG - consumedProtein));
   const topProteinPick = [...suggestedMeals].sort((a, b) => b.proteinG - a.proteinG)[0];
+
+  // Menu harian diminta saat tab dibuka. Store yang memastikan hanya sekali per hari.
+  const ensureRef = useRef(onEnsureDailyMeals);
+  ensureRef.current = onEnsureDailyMeals;
+  useEffect(() => {
+    ensureRef.current?.();
+  }, []);
+  const mealsLoading = dailyMealsStatus === "loading";
 
   // Ganti teks langkah selama analisis agar pengguna tahu proses sedang berjalan.
   useEffect(() => {
@@ -337,16 +356,42 @@ export function NutritionTab({
 
       {/* Disarankan Nutrition AI */}
       <section data-tour="nutri-suggest" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
-          {aiPlan?.source === "ai" && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-brand-greenTint px-2.5 py-1 text-[11px] font-semibold text-brand-green">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden />
-              Sesuai profilmu
-            </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-[18px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
+            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
+              <Sparkles className="h-3.5 w-3.5 text-brand-green" aria-hidden />
+              {mealsLoading
+                ? "Menyusun menu hari ini..."
+                : dailyMealsFresh
+                  ? "Menu baru setiap hari"
+                  : "Menu dari rencanamu"}
+            </p>
+          </div>
+          {onEnsureDailyMeals && suggestedMeals.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onEnsureDailyMeals(true)}
+              disabled={mealsLoading}
+              aria-label="Minta menu lain ke Nutrition AI"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[12px] font-semibold text-ink shadow-card disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${mealsLoading ? "animate-spin" : ""}`} aria-hidden />
+              Menu lain
+            </button>
           )}
         </div>
-        {suggestedMeals.length === 0 ? (
+        {dailyMealsStatus === "error" && (
+          <p className="-mt-1 text-[12px] text-brand-orangeDark">
+            Menu hari ini belum bisa dibuat AI. {suggestedMeals.length > 0 ? "Menampilkan menu dari rencanamu." : ""}
+          </p>
+        )}
+        {suggestedMeals.length === 0 && mealsLoading ? (
+          <div role="status" className="flex items-center gap-3 rounded-[22px] bg-surface px-4 py-3 shadow-card">
+            <ShibaMascot pose="analyzing_data" size={64} className="shrink-0" />
+            <p className="text-[13px] text-muted">Nutrition AI menyusun menu sehat untuk hari ini...</p>
+          </div>
+        ) : suggestedMeals.length === 0 ? (
           <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">
             <p className="text-[13px] leading-relaxed text-muted">
               {aiPlan?.source === "local"
@@ -365,6 +410,11 @@ export function NutritionTab({
           <div className="grid grid-cols-2 gap-3">
             {suggestedMeals.map((meal) => (
               <div key={meal.id} className="flex flex-col rounded-[22px] bg-surface p-4 shadow-card">
+                {meal.mealType && (
+                  <span className="mb-1.5 self-start rounded-full bg-brand-greenTint px-2 py-0.5 text-[10px] font-semibold text-brand-green">
+                    {meal.mealType}
+                  </span>
+                )}
                 <p className="line-clamp-2 min-h-[2.5rem] text-[14px] font-medium leading-snug text-ink">
                   {meal.name}
                 </p>
@@ -385,7 +435,7 @@ export function NutritionTab({
                         caloriesKcal: meal.caloriesKcal,
                         proteinG: meal.proteinG,
                         safetyStatus: "safe",
-                        mealType: mealTypeForHour(new Date().getHours()),
+                        mealType: meal.mealType ?? mealTypeForHour(new Date().getHours()),
                         origin: "suggestion",
                       })
                     }
@@ -394,6 +444,16 @@ export function NutritionTab({
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
+                <a
+                  href={youtubeSearchUrl(meal.youtubeQuery ?? `resep ${meal.name}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Video cara memasak ${meal.name} di YouTube`}
+                  className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full bg-brand-redTint text-[12px] font-semibold text-brand-red active:bg-brand-red/20"
+                >
+                  <PlayCircle className="h-4 w-4" aria-hidden />
+                  Cara masak
+                </a>
               </div>
             ))}
           </div>

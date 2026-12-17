@@ -10,6 +10,7 @@ import re
 from time import perf_counter
 from typing import Any
 
+from . import coach
 from .agent_base import SpecialistAgent
 from .llm_gateway import GatewayResponse, LLMGateway
 from .openrouter_client import ChatResponse, OpenRouterClient, OpenRouterError
@@ -300,6 +301,23 @@ Return valid JSON only with these keys:
         if guarded.get("safety_adjustments"):
             guarded["keywords"] = {**guarded.get("keywords", {}), "safety": "Dikoreksi penjaga keamanan"}
         return guarded
+
+    def generate_workout(self, *, routine: Any, profile: dict[str, Any]) -> dict[str, Any]:
+        """Sesi latihan terpandu dari Fitness AI untuk satu jadwal mingguan."""
+        return coach.generate_workout(self._call_chat, routine, profile)
+
+    def generate_daily_meals(
+        self,
+        *,
+        profile: dict[str, Any],
+        date: str,
+        targets: dict[str, Any],
+        avoid: list[str],
+    ) -> dict[str, Any]:
+        """Menu harian dari Nutrition AI, disaring alergen secara deterministik."""
+        return coach.generate_daily_meals(
+            self._call_chat, profile, date=date, targets=targets, avoid=avoid
+        )
 
     def analyze_food_photo(
         self,

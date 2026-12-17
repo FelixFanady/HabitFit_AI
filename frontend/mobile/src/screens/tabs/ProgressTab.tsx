@@ -5,6 +5,7 @@ import {
   Flame,
   Footprints,
   History,
+  Lock,
   Scale,
   Target,
   TrendingDown,
@@ -19,9 +20,11 @@ import {
   SectionTitle,
   StatTile,
 } from "../../components/ui";
+import { ScrollList } from "../../components/ScrollList";
 import { WeightChart } from "../../components/WeightChart";
 import { computeBmi } from "../../lib/api";
-import type { UserProfile, WeightEntry } from "../../types/habitfit";
+import { dateLabel, todayISO } from "../../lib/health";
+import type { DailyIntake, UserProfile, WeightEntry } from "../../types/habitfit";
 
 const fmt = (n: number) => n.toFixed(1).replace(".", ",");
 
@@ -34,6 +37,7 @@ export function ProgressTab({
   progressEvalNote,
   consumedCalories,
   consumedProtein,
+  dailyIntake = {},
   onSaveWeight,
   onBack,
 }: {
@@ -45,12 +49,29 @@ export function ProgressTab({
   progressEvalNote: string;
   consumedCalories: number;
   consumedProtein: number;
-  onSaveWeight: (w: number) => void;
+  /** Total kalori dan protein per tanggal (YYYY-MM-DD). */
+  dailyIntake?: Record<string, DailyIntake>;
+  /** Mengembalikan false bila berat hari ini sudah tercatat (tidak bisa diubah). */
+  onSaveWeight: (w: number) => boolean | void;
   onBack: () => void;
 }) {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [weightInput, setWeightInput] = useState(latestWeight.toFixed(1));
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [weightError, setWeightError] = useState<string | null>(null);
+
+  const todayIso = todayISO();
+  const todayEntry = weightHistory.find((w) => w.isoDate === todayIso);
+  const weightLocked = Boolean(todayEntry);
+
+  // Statistik untuk tanggal yang dipilih di strip tanggal.
+  const selectedIso = todayISO(selectedDate);
+  const isTodaySelected = selectedIso === todayIso;
+  const isFuture = selectedIso > todayIso;
+  const intake: DailyIntake | undefined = isTodaySelected
+    ? { kcal: consumedCalories, protein: Math.round(consumedProtein) }
+    : dailyIntake[selectedIso];
+  const selectedWeight = weightHistory.find((w) => w.isoDate === selectedIso);
+  const selectedLabel = isTodaySelected ? "Hari ini" : dateLabel(selectedDate);
 
   const startW = weightHistory.length > 0 ? weightHistory[0].weightKg : profile.weightKg;
   const targetW = profile.targetWeightKg;
@@ -60,16 +81,27 @@ export function ProgressTab({
   const bmi = computeBmi(profile);
 
   const handleSave = () => {
+    if (weightLocked) return;
     const parsed = Number(weightInput.replace(",", "."));
-    if (!Number.isNaN(parsed) && parsed >= 20 && parsed <= 400) {
-      onSaveWeight(parsed);
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 1500);
+    if (!Number.isFinite(parsed) || parsed < 20 || parsed > 400) {
+      setWeightError("Isi berat 20 sampai 400 kg.");
+      return;
+    }
+    const previous = weightHistory[weightHistory.length - 1]?.weightKg;
+    if (previous !== undefined && Math.abs(parsed - previous) > 5) {
+      // Perubahan lebih dari 5 kg sejak catatan terakhir hampir pasti salah ketik.
+      if (!window.confirm(`Berat berubah ${fmt(Math.abs(parsed - previous))} kg dari catatan terakhir. Simpan? Berat hari ini tidak bisa diubah lagi.`)) {
+        return;
+      }
+    }
+    setWeightError(null);
+    if (onSaveWeight(Math.round(parsed * 10) / 10) === false) {
+      setWeightError("Berat hari ini sudah dicatat.");
     }
   };
 
-  // Riwayat menampilkan 5 catatan terbaru. Seluruh catatan tetap terlihat di grafik.
-  const history = [...weightHistory].reverse().slice(0, 5);
+  // Riwayat: 3 baris terlihat, sisanya digulir. Seluruh catatan tetap terlihat di grafik.
+  const history = [...weightHistory].reverse();
 
   return (
     <div className="flex flex-col gap-6">
@@ -115,20 +147,20 @@ export function ProgressTab({
         <Chip value={`${Math.round(targetW)} Kg`} label="Target" />
       </div>
 
-      {/* Statistik */}
-      <section className="flex flex-col gap-3">
-        <SectionTitle title="Statistik" />
+      {/* Statistik tanggal terpilih */}
+      <section className="flex flex-col gap-3" aria-live="polite">
+        <SectionTitle title={`Statistik · ${selectedLabel}`} />
         <div className="grid grid-cols-2 gap-3">
           <StatTile
             label="Kalori"
-            value={consumedCalories.toLocaleString("id-ID")}
+            value={intake ? intake.kcal.toLocaleString("id-ID") : "-"}
             unit="kkal"
             icon={<Flame className="h-3.5 w-3.5" />}
             iconClass="bg-brand-orangeTint text-brand-orange"
           />
           <StatTile
             label="Protein"
-            value={String(Math.round(consumedProtein))}
+            value={intake ? String(intake.protein) : "-"}
             unit="g"
             icon={<Beef className="h-3.5 w-3.5" />}
             iconClass="bg-brand-redTint text-brand-red"
@@ -148,6 +180,18 @@ export function ProgressTab({
             iconClass="bg-brand-greenTint text-brand-green"
           />
         </div>
+        {(isFuture || !intake || selectedWeight) && (
+          <p className="rounded-2xl bg-surface px-4 py-3 text-[13px] text-muted shadow-card">
+            {isFuture
+              ? "Tanggal ini belum terjadi."
+              : [
+                  !intake && "Tidak ada catatan makan di tanggal ini.",
+                  selectedWeight && `Berat tercatat: ${fmt(selectedWeight.weightKg)} kg.`,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+          </p>
+        )}
       </section>
 
       {/* Grafik tren */}
@@ -173,21 +217,48 @@ export function ProgressTab({
                 type="text"
                 inputMode="decimal"
                 aria-label="Berat hari ini (kg)"
-                value={weightInput}
-                onChange={(e) => setWeightInput(e.target.value)}
-                className="w-12 bg-transparent text-right text-[13px] font-semibold text-ink outline-none"
+                aria-invalid={weightError ? true : undefined}
+                readOnly={weightLocked}
+                value={weightLocked && todayEntry ? fmt(todayEntry.weightKg) : weightInput}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (/^\d{0,3}([.,]\d?)?$/.test(next)) {
+                    setWeightInput(next);
+                    setWeightError(null);
+                  }
+                }}
+                className="w-12 bg-transparent text-right text-[13px] font-semibold text-ink outline-none read-only:text-muted"
               />
               <span className="ml-1 text-[11px] text-muted">kg</span>
             </div>
             <button
               type="button"
               onClick={handleSave}
-              className="h-9 rounded-full bg-brand-orange px-4 text-[13px] font-semibold text-white active:bg-brand-orangeDark"
+              disabled={weightLocked}
+              className="flex h-9 items-center gap-1 rounded-full bg-brand-orange px-4 text-[13px] font-semibold text-white active:bg-brand-orangeDark disabled:bg-brand-green"
             >
-              {savedNotice ? "Tersimpan" : "Simpan"}
+              {weightLocked ? (
+                <>
+                  <Lock className="h-3.5 w-3.5" aria-hidden />
+                  Tersimpan
+                </>
+              ) : (
+                "Simpan"
+              )}
             </button>
           </div>
         </div>
+        {weightError ? (
+          <p role="alert" className="mt-2 px-2 text-[12px] font-medium text-brand-red">
+            {weightError}
+          </p>
+        ) : (
+          <p className="mt-2 px-2 text-[12px] text-muted">
+            {weightLocked
+              ? "Berat hari ini sudah dicatat dan tidak bisa diubah. Catat lagi besok."
+              : "Berat hanya bisa disimpan sekali sehari, jadi periksa angkanya dulu."}
+          </p>
+        )}
       </FlatCard>
 
       {/* Evaluasi Progress AI */}
@@ -203,12 +274,17 @@ export function ProgressTab({
 
       {/* Riwayat */}
       <section data-tour="progres-history" className="flex flex-col gap-3">
-        <SectionTitle title="Riwayat" />
-        <div className="flex flex-col gap-2.5">
+        <SectionTitle title={`Riwayat (${history.length})`} />
+        {history.length === 0 && (
+          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
+            Belum ada catatan berat.
+          </p>
+        )}
+        <ScrollList count={history.length} label="Riwayat berat">
           {history.map((entry) => (
             <div
               key={entry.id}
-              className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
+              className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
             >
               <IconDot className="h-10 w-10 bg-brand-blueTint text-brand-blue">
                 <History className="h-[18px] w-[18px]" />
@@ -230,7 +306,7 @@ export function ProgressTab({
               </div>
             </div>
           ))}
-        </div>
+        </ScrollList>
       </section>
     </div>
   );

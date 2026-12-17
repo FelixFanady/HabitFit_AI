@@ -24,7 +24,9 @@ from .schemas import (
     ConfigStatusResponse,
     ConsultationRequest,
     Credentials,
+    DailyMealsRequest,
     FoodVisionBase64Request,
+    WorkoutRequest,
 )
 from .security import AuthUser, RateLimiter, authorize_admin, client_key
 from .supabase_service import SupabaseService
@@ -236,6 +238,47 @@ def consult_multi_agent(
         background.add_task(supabase_service.insert_rows, "ai_provider_logs", provider_rows)
 
     return plan
+
+
+def _validated_profile(profile: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return validate_payload({"profile": profile, "daily_context": {}})["profile"]
+    except InputValidationError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.post("/api/v1/ai/workout")
+def generate_workout(
+    req: WorkoutRequest,
+    request: Request,
+    user: AuthUser = Depends(current_user),
+) -> dict[str, Any]:
+    """Sesi latihan terpandu (gerakan, timer, kata kunci tutorial YouTube) dari Fitness AI."""
+    _limit(request, user, scope="coach", per_minute=settings.rate_limit_ai_per_minute)
+    _require_consent(req.privacy)
+    profile = _validated_profile(req.profile)
+    try:
+        return HabitFitCoordinator().generate_workout(routine=req.routine, profile=profile)
+    except OpenRouterError as error:
+        raise _ai_unavailable(error) from error
+
+
+@app.post("/api/v1/ai/daily-meals")
+def generate_daily_meals(
+    req: DailyMealsRequest,
+    request: Request,
+    user: AuthUser = Depends(current_user),
+) -> dict[str, Any]:
+    """Menu harian dari Nutrition AI beserta kata kunci video resep YouTube."""
+    _limit(request, user, scope="coach", per_minute=settings.rate_limit_ai_per_minute)
+    _require_consent(req.privacy)
+    profile = _validated_profile(req.profile)
+    try:
+        return HabitFitCoordinator().generate_daily_meals(
+            profile=profile, date=req.date, targets=req.targets, avoid=req.avoid
+        )
+    except OpenRouterError as error:
+        raise _ai_unavailable(error) from error
 
 
 def _validate_image(image_bytes: bytes, mime_type: str) -> str:

@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import {
   Bike,
+  Check,
   ChevronLeft,
   ChevronRight,
   Dumbbell,
   Footprints,
+  Play,
   Plus,
   Sparkles,
   X,
@@ -20,6 +22,7 @@ import { ScrollList } from "../../components/ScrollList";
 import { WheelTimePicker } from "../../components/WheelTimePicker";
 import { planKeyword, todayISO } from "../../lib/health";
 import { weekdayName } from "../../lib/schedule";
+import { AGENT_META } from "../../types/habitfit";
 import type {
   AgendaItem,
   AgentDomain,
@@ -57,6 +60,9 @@ interface DayRow {
   subtitle: string;
   agent: AgentDomain;
   done?: boolean;
+  /** Ketuk baris: centang agenda hari ini atau buka latihan terpandu. */
+  onPress?: () => void;
+  actionLabel?: string;
 }
 
 export function ScheduleTab({
@@ -67,6 +73,8 @@ export function ScheduleTab({
   onAddAgenda,
   onReplan,
   onBack,
+  onToggleAgenda,
+  onOpenWorkout,
 }: {
   aiPlan: AiPlan | null;
   weeklyRoutines: WeeklyRoutine[];
@@ -75,6 +83,9 @@ export function ScheduleTab({
   onAddAgenda: (item: Omit<AgendaItem, "id" | "isCompleted">) => void;
   onReplan: () => void;
   onBack: () => void;
+  onToggleAgenda?: (id: string) => void;
+  /** Buka layar latihan terpandu dari Fitness AI. */
+  onOpenWorkout?: (routine: WeeklyRoutine) => void;
 }) {
   const today = useMemo(() => new Date(), []);
   const [monthIdx, setMonthIdx] = useState(today.getMonth());
@@ -108,21 +119,33 @@ export function ScheduleTab({
         key: r.id,
         time: r.timeLabel,
         title: r.title,
-        subtitle: `${r.durationMinutes} mnt · Latihan mingguan`,
+        subtitle: `${r.durationMinutes} mnt · ${onOpenWorkout ? "Ketuk untuk mulai latihan" : "Latihan mingguan"}`,
         agent: "fitness",
+        onPress: onOpenWorkout ? () => onOpenWorkout(r) : undefined,
+        actionLabel: `Mulai latihan ${r.title}`,
       })),
     // Rutinitas harian dari saran 5 AI berulang tiap hari, jadi tampil untuk hari ini dan ke depan.
-    // Agenda manual hanya milik hari ini. Status centang hanya bermakna untuk hari ini.
+    // Agenda manual hanya milik hari ini. Hari ini: ketuk untuk mencentang. Hari lain: rutin harian.
     ...agendas
       .filter((a) => (a.source === "manual" ? isToday : isTodayOrFuture))
-      .map<DayRow>((a) => ({
-        key: a.id,
-        time: a.timeLabel,
-        title: a.title,
-        subtitle: a.subtitle,
-        agent: a.agent,
-        done: isToday ? a.isCompleted : undefined,
-      })),
+      .map<DayRow>((a) => {
+        const canToggle = isToday && Boolean(onToggleAgenda);
+        const area = a.subtitle.split("·")[0].trim() || AGENT_META[a.agent].label;
+        return {
+          key: a.id,
+          time: a.timeLabel,
+          title: a.title,
+          subtitle: isToday
+            ? a.isCompleted
+              ? `${area} · Selesai`
+              : `${area} · ${canToggle ? "Ketuk untuk centang" : AGENT_META[a.agent].fullName}`
+            : `${area} · Rutin harian dari ${AGENT_META[a.agent].fullName}`,
+          agent: a.agent,
+          done: isToday ? a.isCompleted : undefined,
+          onPress: canToggle ? () => onToggleAgenda?.(a.id) : undefined,
+          actionLabel: `${a.isCompleted ? "Batalkan centang" : "Tandai selesai"}: ${a.title}`,
+        };
+      }),
   ].sort((a, b) => a.time.localeCompare(b.time));
 
   const handleAdd = (e: React.FormEvent) => {
@@ -238,27 +261,63 @@ export function ScheduleTab({
           </p>
         ) : (
           <ScrollList count={rows.length} label="Jadwal hari terpilih">
-            {rows.map((row) => (
-              <div
-                key={row.key}
-                className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
-              >
-                <span className="w-12 shrink-0 text-[13px] font-semibold tabular-nums text-ink">
-                  {row.time}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`truncate text-[15px] font-medium ${
-                      row.done ? "text-muted line-through" : "text-ink"
-                    }`}
-                  >
-                    {row.title}
-                  </p>
-                  <p className="truncate text-[13px] text-muted">{row.subtitle}</p>
+            {rows.map((row) => {
+              const body = (
+                <>
+                  {row.done !== undefined && row.onPress ? (
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${
+                        row.done ? "border-brand-orange bg-brand-orange text-white" : "border-border text-muted"
+                      }`}
+                    >
+                      {row.done ? (
+                        <Check className="h-5 w-5" />
+                      ) : (
+                        <span className="text-[11px] font-semibold tabular-nums">{row.time}</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="w-12 shrink-0 text-[13px] font-semibold tabular-nums text-ink">
+                      {row.time}
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`truncate text-[15px] font-medium ${
+                        row.done ? "text-muted line-through" : "text-ink"
+                      }`}
+                    >
+                      {row.title}
+                    </p>
+                    <p className="truncate text-[13px] text-muted">{row.subtitle}</p>
+                  </div>
+                  {row.done === undefined && row.onPress ? (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange text-white">
+                      <Play className="h-4 w-4" aria-hidden />
+                    </span>
+                  ) : (
+                    <AgentPill agent={row.agent} />
+                  )}
+                </>
+              );
+              const rowClass =
+                "flex h-[70px] w-full shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 text-left shadow-card";
+              return row.onPress ? (
+                <button
+                  key={row.key}
+                  type="button"
+                  aria-label={row.actionLabel}
+                  onClick={row.onPress}
+                  className={`${rowClass} active:bg-canvas`}
+                >
+                  {body}
+                </button>
+              ) : (
+                <div key={row.key} className={rowClass}>
+                  {body}
                 </div>
-                <AgentPill agent={row.agent} />
-              </div>
-            ))}
+              );
+            })}
           </ScrollList>
         )}
       </section>
@@ -327,9 +386,13 @@ export function ScheduleTab({
         {weeklyRoutines.length > 0 && (
         <ScrollList count={weeklyRoutines.length} label="Latihan mingguan">
           {weeklyRoutines.map((r) => (
-            <div
+            <button
               key={r.id}
-              className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
+              type="button"
+              disabled={!onOpenWorkout}
+              onClick={() => onOpenWorkout?.(r)}
+              aria-label={`Mulai latihan ${r.title}, ${r.dayOfWeek} ${r.timeLabel}, ${r.durationMinutes} menit`}
+              className="flex h-[70px] w-full shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 text-left shadow-card active:bg-canvas disabled:active:bg-surface"
             >
               <IconDot className="h-11 w-11 bg-brand-orangeTint text-brand-orange">
                 <RoutineIcon icon={r.icon} />
@@ -337,14 +400,14 @@ export function ScheduleTab({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[15px] font-medium text-ink">{r.title}</p>
                 <p className="truncate text-[13px] text-muted">
-                  {r.dayOfWeek} · {r.timeLabel}
+                  {r.dayOfWeek} · {r.timeLabel} · {r.durationMinutes} mnt
                 </p>
               </div>
-              <div className="text-right">
-                <p className="text-[12px] text-muted">Durasi</p>
-                <p className="text-[15px] font-semibold text-ink">{r.durationMinutes} mnt</p>
-              </div>
-            </div>
+              <span className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-brand-orange px-3.5 text-[12px] font-semibold text-white">
+                <Play className="h-3.5 w-3.5" aria-hidden />
+                Mulai
+              </span>
+            </button>
           ))}
         </ScrollList>
         )}

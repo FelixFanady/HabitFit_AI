@@ -76,6 +76,42 @@ export interface MealSuggestion {
   name: string;
   caloriesKcal: number;
   proteinG: number;
+  mealType?: MealType;
+  /** Kata kunci pencarian video resep di YouTube, diusulkan Nutrition AI. */
+  youtubeQuery?: string;
+}
+
+/** Menu harian dari Nutrition AI. Dibuat ulang sekali per hari. */
+export interface DailyMeals {
+  date: string;
+  meals: MealSuggestion[];
+}
+
+/** Total asupan satu hari, disimpan agar tab Progres bisa menampilkan hari sebelumnya. */
+export interface DailyIntake {
+  kcal: number;
+  protein: number;
+}
+
+/** Satu gerakan dalam sesi latihan terpandu dari Fitness AI. */
+export interface WorkoutExercise {
+  name: string;
+  sets: number;
+  workSeconds: number;
+  restSeconds: number;
+  reps?: string;
+  tip: string;
+  /** Kata kunci pencarian tutorial gerakan di YouTube. */
+  youtubeQuery: string;
+}
+
+export interface WorkoutPlan {
+  title: string;
+  durationMinutes: number;
+  intensity: "Ringan" | "Sedang" | "Berat";
+  safetyNote: string;
+  exercises: WorkoutExercise[];
+  generatedAt: string;
 }
 
 export type MealType = "Sarapan" | "Makan siang" | "Makan malam" | "Camilan";

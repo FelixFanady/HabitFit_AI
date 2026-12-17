@@ -77,7 +77,7 @@ const render = (
         streakDays={0}
         onToggleAgenda={() => undefined}
         onSwitchTab={() => undefined}
-        onNotify={() => undefined}
+        onOpenNotifications={() => undefined}
       />
     )
   );
@@ -102,12 +102,14 @@ describe("Beranda: kartu Coordinator AI ringkas", () => {
     expect(container.textContent).not.toContain("nyeri ulu hati");
   });
 
-  it("catatan keamanan menjadi chip singkat, maksimal dua", () => {
-    render([]);
-    const chips = Array.from(container.querySelectorAll("span.bg-brand-redTint"));
-    expect(chips.length).toBeGreaterThan(0);
-    expect(chips.length).toBeLessThanOrEqual(2);
-    for (const chip of chips) expect(chip.textContent!.length).toBeLessThanOrEqual(28);
+  it("Coordinator memberi langkah berikutnya dan saran aksi, tanpa kata kunci keamanan umum", () => {
+    render([{ ...agenda(1), timeLabel: "23.59", title: "Tidur awal" }]);
+    const card = container.querySelector('[data-tour="coordinator"]')!;
+    expect(card.textContent).toContain("Berikutnya · 23.59");
+    expect(card.textContent).toContain("Tidur awal");
+    expect(card.textContent).toContain("Belum catat makan");
+    expect(card.textContent).toContain("Belum timbang hari ini");
+    expect(card.querySelectorAll("span.bg-brand-redTint").length).toBe(0);
     expect(container.textContent).not.toContain("jangan telat makan");
   });
 

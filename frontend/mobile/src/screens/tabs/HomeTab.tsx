@@ -1,11 +1,12 @@
-import { Bell, Check, Flame, Sparkles } from "lucide-react";
+import { Bell, BellRing, Check, ChevronRight, Flame, Sparkles } from "lucide-react";
 import { HomeTour } from "../../components/HomeTour";
 import { ShibaMascot } from "../../components/ShibaMascot";
 import { poseForGoal } from "../../lib/shiba";
 import { AgentPill, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import { ScrollList } from "../../components/ScrollList";
 import { computeBmi } from "../../lib/api";
-import { clipText, oneSentence, planKeyword, summarizeAdjustments } from "../../lib/health";
+import { oneSentence } from "../../lib/health";
+import { upcomingAgendas } from "../../lib/notifications";
 import type { AgendaItem, AiPlan, MainTab, UserProfile } from "../../types/habitfit";
 
 function greeting() {
@@ -31,7 +32,9 @@ export function HomeTab({
   streakDays,
   onToggleAgenda,
   onSwitchTab,
-  onNotify,
+  onOpenNotifications,
+  notificationsOn = false,
+  weightLoggedToday = false,
   tourOpen = false,
   onTourFinish = () => undefined,
 }: {
@@ -50,7 +53,12 @@ export function HomeTab({
   streakDays: number;
   onToggleAgenda: (id: string) => void;
   onSwitchTab: (tab: MainTab) => void;
-  onNotify: () => void;
+  /** Buka lembar notifikasi dari lonceng. */
+  onOpenNotifications: () => void;
+  /** Pengingat agenda sedang aktif. Lonceng berubah warna dan menampilkan jumlah pengingat. */
+  notificationsOn?: boolean;
+  /** Berat hari ini sudah dicatat. Bila belum, Coordinator mengingatkan. */
+  weightLoggedToday?: boolean;
   /** Tur Beranda bersama Shiba (pengguna baru). */
   tourOpen?: boolean;
   onTourFinish?: () => void;
@@ -64,13 +72,19 @@ export function HomeTab({
     .toFixed(1)
     .replace(".", ",");
   const initial = profile.displayName.charAt(0).toUpperCase() || "H";
-  // Catatan keamanan dipadatkan menjadi kata kunci, maksimal dua.
-  const safetyKeywords: string[] = [];
-  if (aiPlan) {
-    const keyword = planKeyword(aiPlan, "safety");
-    if (keyword) safetyKeywords.push(keyword);
-    if (aiPlan.adjustments.length > 0) safetyKeywords.push(summarizeAdjustments(aiPlan.adjustments));
-  }
+  const upcoming = upcomingAgendas(agendas);
+  // Langkah berikutnya: agenda terdekat yang belum lewat, atau yang tertinggal bila semua sudah lewat.
+  const nextAgenda = upcoming[0] ?? agendas.find((a) => !a.isCompleted) ?? null;
+  const allDone = agendas.length > 0 && completedCount === agendas.length;
+  const proteinGap = Math.max(0, Math.round(targetProteinG - consumedProtein));
+  // Saran Coordinator dihitung dari data hari ini, masing-masing membuka tab yang relevan.
+  const actions: { label: string; tab: MainTab }[] = [];
+  if (consumedCalories === 0) actions.push({ label: "Belum catat makan", tab: "nutrisi" });
+  else if (consumedCalories > targetCalories)
+    actions.push({ label: `Lebih ${consumedCalories - targetCalories} kkal`, tab: "nutrisi" });
+  if (proteinGap > 0 && consumedCalories > 0)
+    actions.push({ label: `Protein kurang ${proteinGap} g`, tab: "nutrisi" });
+  if (!weightLoggedToday) actions.push({ label: "Belum timbang hari ini", tab: "progres" });
 
   return (
     <div className="flex flex-col gap-6">
@@ -87,11 +101,21 @@ export function HomeTab({
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            aria-label="Notifikasi"
-            onClick={onNotify}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-ink shadow-card"
+            aria-label={notificationsOn ? `Notifikasi aktif, ${upcoming.length} pengingat tersisa` : "Notifikasi"}
+            onClick={onOpenNotifications}
+            className={`relative flex h-11 w-11 items-center justify-center rounded-full shadow-card transition-colors ${
+              notificationsOn ? "bg-brand-orange text-white" : "bg-surface text-ink"
+            }`}
           >
-            <Bell className="h-5 w-5" />
+            {notificationsOn ? <BellRing className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
+            {notificationsOn && upcoming.length > 0 && (
+              <span
+                aria-hidden
+                className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-canvas"
+              >
+                {upcoming.length}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -180,7 +204,7 @@ export function HomeTab({
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-blueTint text-brand-blue">
           <Sparkles className="h-5 w-5" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-brand-blue">
             {aiPlan?.source === "local" ? "Simulasi lokal" : "Coordinator AI"}
           </p>
@@ -190,15 +214,47 @@ export function HomeTab({
           {aiPlan?.source === "local" && (
             <p className="mt-1 text-[12px] leading-snug text-brand-orangeDark">Bukan hasil AI.</p>
           )}
-          {safetyKeywords.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {safetyKeywords.map((word) => (
-                <span
-                  key={word}
-                  className="rounded-full bg-brand-redTint px-2.5 py-1 text-[11px] font-semibold leading-none text-brand-red"
+
+          {/* Langkah berikutnya: bisa langsung dicentang dari sini */}
+          {nextAgenda ? (
+            <div className="mt-3 flex items-center gap-3 rounded-2xl bg-canvas p-2.5 pl-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                  Berikutnya · {nextAgenda.timeLabel}
+                </p>
+                {/* Kalimat agenda tampil utuh, turun ke baris berikutnya bila panjang */}
+                <p className="break-words text-[14px] font-medium leading-snug text-ink">
+                  {nextAgenda.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={`Tandai selesai: ${nextAgenda.title}`}
+                onClick={() => onToggleAgenda(nextAgenda.id)}
+                className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-brand-orange px-3.5 text-[12px] font-semibold text-white active:bg-brand-orangeDark"
+              >
+                <Check className="h-4 w-4" aria-hidden />
+                Selesai
+              </button>
+            </div>
+          ) : (
+            allDone && (
+              <p className="mt-2 text-[13px] font-medium text-brand-green">Semua agenda hari ini selesai!</p>
+            )
+          )}
+
+          {actions.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {actions.slice(0, 2).map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  onClick={() => onSwitchTab(action.tab)}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-brand-blueTint px-3 text-[12px] font-semibold text-brand-blue active:bg-brand-blue/20"
                 >
-                  {clipText(word, 26)}
-                </span>
+                  {action.label}
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                </button>
               ))}
             </div>
           )}

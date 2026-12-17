@@ -3,8 +3,11 @@ import {
   analyzeFoodPhotoBase64,
   computeBmi,
   describeApiError,
+  generateDailyMeals,
+  generateWorkout,
   runMultiAgentConsultation,
 } from "../lib/api";
+import { parseDailyMeals, parseWorkout, recordIntake, workoutKey } from "../lib/coach";
 import {
   buildAgendaFromPlan,
   buildLocalPlan,
@@ -37,13 +40,19 @@ import type {
   AgentDomain,
   AgendaItem,
   AiPlan,
+  DailyIntake,
+  DailyMeals,
   DeliberationMessage,
   FoodVisionResult,
   MainTab,
   MealLog,
   UserProfile,
+  WeeklyRoutine,
   WeightEntry,
+  WorkoutPlan,
 } from "../types/habitfit";
+
+export type DailyMealsStatus = "idle" | "loading" | "error";
 
 const DEFAULT_PROFILE: UserProfile = {
   displayName: "",
@@ -164,7 +173,11 @@ export function useHabitFitStore() {
   const [aiPlan, setAiPlan] = useState<AiPlan | null>(() => ensurePlanDefaults(persisted?.aiPlan));
 
   const [agendas, setAgendas] = useState<AgendaItem[]>(() => {
-    const saved = persisted?.agendas ?? [];
+    // Versi lama menyimpan subjudul dengan karakter rusak ("Â·"). Perbaiki saat dimuat.
+    const saved = (persisted?.agendas ?? []).map((a) => ({
+      ...a,
+      subtitle: a.subtitle.replace(/Â·/g, "·"),
+    }));
     if (persisted?.agendaDate === today) return saved;
     // Hari baru: rutinitas dari rencana tetap ada, centang direset, item manual kemarin dibuang.
     return saved.filter((a) => a.source !== "manual").map((a) => ({ ...a, isCompleted: false }));
@@ -174,6 +187,22 @@ export function useHabitFitStore() {
   );
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>(persisted?.weightHistory ?? []);
   const [activityDates, setActivityDates] = useState<string[]>(persisted?.activityDates ?? []);
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(
+    persisted?.notificationsEnabled ?? false
+  );
+  const [dailyIntake, setDailyIntake] = useState<Record<string, DailyIntake>>(
+    persisted?.dailyIntake ?? {}
+  );
+  const [dailyMeals, setDailyMeals] = useState<DailyMeals | null>(persisted?.dailyMeals ?? null);
+  const [dailyMealsStatus, setDailyMealsStatus] = useState<DailyMealsStatus>("idle");
+  const [workoutPlans, setWorkoutPlans] = useState<Record<string, WorkoutPlan>>(
+    persisted?.workoutPlans ?? {}
+  );
+  const workoutPlansRef = useRef(workoutPlans);
+  workoutPlansRef.current = workoutPlans;
+  // Permintaan yang sedang berjalan, agar satu sesi/menu tidak diminta dua kali ke AI.
+  const inflightWorkouts = useRef(new Map<string, Promise<WorkoutPlan>>());
+  const dailyMealsRequest = useRef<string | null>(null);
   // Jadwal latihan mingguan berasal dari saran Fitness AI (atau simulasi), bukan data tetap.
   const weeklyRoutines = useMemo(() => aiPlan?.weekly ?? [], [aiPlan]);
 
@@ -207,9 +236,17 @@ export function useHabitFitStore() {
       loggedMeals,
       weightHistory,
       activityDates,
+      notificationsEnabled,
+      dailyIntake,
+      dailyMeals,
+      workoutPlans,
     };
     saveState(snapshot);
   }, [
+    notificationsEnabled,
+    dailyIntake,
+    dailyMeals,
+    workoutPlans,
     profile,
     consent,
     onboarded,
@@ -266,8 +303,21 @@ export function useHabitFitStore() {
     () => buildProgressNote(weightHistory, profile),
     [weightHistory, profile]
   );
-  // Saran menu berasal dari jawaban Nutrition AI (sudah disaring alergen di server).
-  const suggestedMeals = useMemo(() => aiPlan?.meals ?? [], [aiPlan]);
+  // Saran menu: menu harian Nutrition AI untuk hari ini, atau menu dari rencana bila belum ada.
+  // Keduanya sudah disaring alergen di server.
+  const dailyMealsFresh = dailyMeals?.date === today && dailyMeals.meals.length > 0;
+  const suggestedMeals = useMemo(
+    () => (dailyMealsFresh && dailyMeals ? dailyMeals.meals : aiPlan?.meals ?? []),
+    [aiPlan, dailyMeals, dailyMealsFresh]
+  );
+  const weightLoggedToday = weightHistory.some((w) => w.isoDate === today);
+
+  // Simpan total asupan hari ini agar tab Progres bisa menampilkan hari-hari sebelumnya.
+  useEffect(() => {
+    setDailyIntake((prev) =>
+      recordIntake(prev, todayISO(), { kcal: consumedCalories, protein: Math.round(consumedProtein) })
+    );
+  }, [consumedCalories, consumedProtein]);
   const medicalAdjustmentNote = aiPlan?.adjustments.length
     ? "Disesuaikan penjaga keamanan sistem"
     : medicalVetoTriggered
@@ -314,6 +364,13 @@ export function useHabitFitStore() {
     setLoggedMeals([]);
     setWeightHistory([]);
     setActivityDates([]);
+    setNotificationsEnabled(false);
+    setDailyIntake({});
+    setDailyMeals(null);
+    setDailyMealsStatus("idle");
+    setWorkoutPlans({});
+    inflightWorkouts.current.clear();
+    dailyMealsRequest.current = null;
     setDeliberationMessages([]);
     setProviderSummary(null);
   }, []);
@@ -554,26 +611,123 @@ export function useHabitFitStore() {
     [consent, expireSession, profile, session]
   );
 
+  /**
+   * Berat dicatat sekali per hari. Catatan yang sudah disimpan tidak bisa diubah lagi, agar tren
+   * berat tidak bisa diakali dengan mengganti angka. Mengembalikan false bila ditolak.
+   */
   const addWeightEntry = useCallback(
-    (newWeight: number) => {
+    (newWeight: number): boolean => {
       const now = new Date();
       const iso = todayISO(now);
-      const previous = weightHistory.filter((w) => w.isoDate !== iso);
-      const base = previous.length > 0 ? previous[previous.length - 1].weightKg : newWeight;
-      const existing = weightHistory.find((w) => w.isoDate === iso);
+      if (weightHistory.some((w) => w.isoDate === iso)) return false;
+      const base =
+        weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weightKg : newWeight;
       const entry: WeightEntry = {
-        id: existing?.id ?? newId(),
+        id: newId(),
         isoDate: iso,
         dateLabel: dateLabel(now),
         weightKg: newWeight,
         deltaKg: Number((newWeight - base).toFixed(1)),
       };
-      setWeightHistory([...previous, entry]);
+      setWeightHistory([...weightHistory, entry]);
       setProfile((prev) => ({ ...prev, weightKg: newWeight }));
       markActivity();
+      return true;
     },
     [markActivity, weightHistory]
   );
+
+  // --- Aksi: latihan terpandu dan menu harian dari AI ---------------------------------
+  const aiAccessError = useCallback((): string | null => {
+    if (!consent) return "Izin pengolahan data kesehatan belum diberikan. Aktifkan di tab Profil.";
+    if (!session) return "Masuk dulu untuk memakai fitur AI.";
+    return null;
+  }, [consent, session]);
+
+  const loadWorkout = useCallback(
+    (routine: WeeklyRoutine, fresh = false): Promise<WorkoutPlan> => {
+      const key = workoutKey(routine);
+      const cached = workoutPlansRef.current[key];
+      if (cached && !fresh) return Promise.resolve(cached);
+      const running = inflightWorkouts.current.get(key);
+      if (running) return running;
+      const blocked = aiAccessError();
+      if (blocked) return Promise.reject(new Error(blocked));
+
+      const request = generateWorkout({ profile, routine, token: session?.token, consent })
+        .then((result) => {
+          if (!result.ok) {
+            if (result.kind === "unauthorized") expireSession();
+            throw new Error(`${describeApiError(result.kind)}.`);
+          }
+          const plan = parseWorkout(result.data, routine);
+          if (!plan) throw new Error("Fitness AI belum memberi gerakan. Coba lagi.");
+          setWorkoutPlans((prev) => {
+            // Simpan paling banyak 10 sesi terbaru.
+            const entries = Object.entries({ ...prev, [key]: plan }).slice(-10);
+            return Object.fromEntries(entries);
+          });
+          return plan;
+        })
+        .finally(() => inflightWorkouts.current.delete(key));
+      inflightWorkouts.current.set(key, request);
+      return request;
+    },
+    [aiAccessError, consent, expireSession, profile, session]
+  );
+
+  /** Minta menu hari ini ke Nutrition AI, sekali per hari. `force` membuat ulang menu. */
+  const ensureDailyMeals = useCallback(
+    async (force = false) => {
+      const day = todayISO();
+      if (!force && dailyMeals?.date === day && dailyMeals.meals.length > 0) return;
+      if (dailyMealsRequest.current === day) return;
+      if (aiAccessError() || !onboarded) return;
+      dailyMealsRequest.current = day;
+      setDailyMealsStatus("loading");
+      try {
+        const avoid = (dailyMeals?.meals ?? aiPlan?.meals ?? []).map((m) => m.name);
+        const result = await generateDailyMeals({
+          profile,
+          date: day,
+          targetCalories,
+          targetProteinG,
+          avoid,
+          token: session?.token,
+          consent,
+        });
+        if (!result.ok) {
+          if (result.kind === "unauthorized") expireSession();
+          setDailyMealsStatus("error");
+          return;
+        }
+        const meals = parseDailyMeals(result.data);
+        if (meals.length === 0) {
+          setDailyMealsStatus("error");
+          return;
+        }
+        setDailyMeals({ date: day, meals });
+        setDailyMealsStatus("idle");
+      } finally {
+        dailyMealsRequest.current = null;
+      }
+    },
+    [
+      aiAccessError,
+      aiPlan,
+      consent,
+      dailyMeals,
+      expireSession,
+      onboarded,
+      profile,
+      session,
+      targetCalories,
+      targetProteinG,
+    ]
+  );
+
+  /** Latihan terpandu selesai: dihitung sebagai aktivitas hari ini. */
+  const completeWorkout = useCallback(() => markActivity(), [markActivity]);
 
   return {
     profile,
@@ -626,6 +780,15 @@ export function useHabitFitStore() {
     removeMealLog,
     scanFoodPhoto,
     addWeightEntry,
+    weightLoggedToday,
+    dailyIntake,
+    dailyMealsFresh,
+    dailyMealsStatus,
+    ensureDailyMeals,
+    loadWorkout,
+    completeWorkout,
+    notificationsEnabled,
+    setNotificationsEnabled,
     resetAllData,
   };
 }

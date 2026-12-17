@@ -53,8 +53,8 @@ function findTarget(name: string): HTMLElement | null {
 }
 
 /**
- * Tur Beranda: Shiba menyorot satu bagian layar demi satu dan menjelaskannya. Bagian yang tidak
- * ada di layar dilewati. Selesai atau Lewati memanggil `onFinish`.
+ * Tur Shiba: menyorot satu bagian layar demi satu dan menjelaskannya. Bila bagian itu tidak
+ * ada, layar digelapkan penuh dan penjelasan tetap tampil. Selesai atau Lewati memanggil `onFinish`.
  */
 export function HomeTour({
   onFinish,
@@ -114,6 +114,17 @@ export function HomeTour({
       window.removeEventListener("resize", schedule);
     };
   }, [measure]);
+
+  // Ruang gulir tambahan selama tur: bagian paling bawah (mis. tombol Profil, Riwayat) tetap
+  // bisa digulir ke atas panel penjelasan, tidak tertutup panel.
+  useEffect(() => {
+    const body = document.body;
+    const previous = body.style.paddingBottom;
+    body.style.paddingBottom = "60vh";
+    return () => {
+      body.style.paddingBottom = previous;
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

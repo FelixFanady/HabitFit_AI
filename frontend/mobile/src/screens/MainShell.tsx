@@ -2,15 +2,19 @@ import { useState } from "react";
 import { BarChart3, Calendar, Home, User, Utensils } from "lucide-react";
 import { GoalCelebration } from "../components/GoalCelebration";
 import { HomeTour } from "../components/HomeTour";
+import { NotificationSheet } from "../components/NotificationSheet";
+import { WorkoutSession } from "../components/WorkoutSession";
 import { InstallPwaBanner, OfflineBanner } from "../components/ui";
+import { useAgendaReminders } from "../hooks/useAgendaReminders";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
+import { notificationSupport } from "../lib/notifications";
 import { TAB_TOURS, TOUR_LABELS } from "../lib/tours";
 import { HomeTab } from "./tabs/HomeTab";
 import { NutritionTab } from "./tabs/NutritionTab";
 import { ProfileTab } from "./tabs/ProfileTab";
 import { ProgressTab } from "./tabs/ProgressTab";
 import { ScheduleTab } from "./tabs/ScheduleTab";
-import type { MainTab } from "../types/habitfit";
+import type { MainTab, WeeklyRoutine } from "../types/habitfit";
 import type { useHabitFitStore } from "../hooks/useHabitFitStore";
 
 const NAV_ITEMS = [
@@ -42,7 +46,10 @@ export function MainShell({
 }) {
   const [activeTab, setActiveTab] = useState<MainTab>("beranda");
   const [toast, setToast] = useState<string | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [workoutRoutine, setWorkoutRoutine] = useState<WeeklyRoutine | null>(null);
   const online = useOnlineStatus();
+  useAgendaReminders(store.agendas, store.notificationsEnabled);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -81,9 +88,9 @@ export function MainShell({
             streakDays={store.streakDays}
             onToggleAgenda={store.toggleAgenda}
             onSwitchTab={setActiveTab}
-            onNotify={() =>
-              showToast("Medical AI aktif: menu berisiko alergi & maag otomatis disaring.")
-            }
+            onOpenNotifications={() => setNotificationsOpen(true)}
+            notificationsOn={store.notificationsEnabled && notificationSupport() === "granted"}
+            weightLoggedToday={store.weightLoggedToday}
           />
         )}
 
@@ -96,6 +103,8 @@ export function MainShell({
             onAddAgenda={store.addAgenda}
             onReplan={onReplan}
             onBack={() => setActiveTab("beranda")}
+            onToggleAgenda={store.toggleAgenda}
+            onOpenWorkout={setWorkoutRoutine}
           />
         )}
 
@@ -114,6 +123,9 @@ export function MainShell({
             onRemoveMeal={store.removeMealLog}
             onScanPhoto={store.scanFoodPhoto}
             onOpenProfile={() => setActiveTab("profil")}
+            dailyMealsFresh={store.dailyMealsFresh}
+            dailyMealsStatus={store.dailyMealsStatus}
+            onEnsureDailyMeals={(force) => void store.ensureDailyMeals(force)}
           />
         )}
 
@@ -127,6 +139,7 @@ export function MainShell({
             progressEvalNote={store.progressEvalNote}
             consumedCalories={store.consumedCalories}
             consumedProtein={store.consumedProtein}
+            dailyIntake={store.dailyIntake}
             onSaveWeight={store.addWeightEntry}
             onBack={() => setActiveTab("beranda")}
           />
@@ -161,7 +174,28 @@ export function MainShell({
         <GoalCelebration targetKg={store.profile.targetWeightKg} onClose={store.dismissGoalCelebration} />
       )}
 
-      {!store.showGoalCelebration && !store.toursSeen[activeTab] && (
+      {notificationsOpen && (
+        <NotificationSheet
+          enabled={store.notificationsEnabled}
+          agendas={store.agendas}
+          onChange={store.setNotificationsEnabled}
+          onClose={() => setNotificationsOpen(false)}
+        />
+      )}
+
+      {workoutRoutine && (
+        <WorkoutSession
+          routine={workoutRoutine}
+          onLoad={store.loadWorkout}
+          onComplete={() => {
+            store.completeWorkout();
+            showToast("Latihan tercatat sebagai aktivitas hari ini.");
+          }}
+          onClose={() => setWorkoutRoutine(null)}
+        />
+      )}
+
+      {!store.showGoalCelebration && !workoutRoutine && !store.toursSeen[activeTab] && (
         <HomeTour
           key={activeTab}
           steps={TAB_TOURS[activeTab]}

@@ -1,4 +1,4 @@
-import type { FoodVisionResult, UserProfile } from "../types/habitfit";
+import type { FoodVisionResult, UserProfile, WeeklyRoutine } from "../types/habitfit";
 
 /** Kosong = same-origin. Dev/preview Vite meneruskan /api ke backend lewat proxy. */
 export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL ?? "").trim().replace(/\/$/, "");
@@ -123,6 +123,55 @@ export function runMultiAgentConsultation(
     token: opts.token,
     timeoutMs: CONSULT_TIMEOUT_MS,
   });
+}
+
+const COACH_TIMEOUT_MS = 60_000;
+
+/** Sesi latihan terpandu dari Fitness AI untuk satu jadwal mingguan. */
+export function generateWorkout(params: {
+  profile: UserProfile;
+  routine: WeeklyRoutine;
+  token?: string | null;
+  consent: boolean;
+}): Promise<ApiResult<Record<string, unknown>>> {
+  const payload = buildBackendPayload(params.profile, params.consent);
+  return postJson(
+    "/api/v1/ai/workout",
+    {
+      profile: payload.profile,
+      privacy: payload.privacy,
+      routine: {
+        title: params.routine.title,
+        duration_minutes: params.routine.durationMinutes,
+        type: params.routine.icon,
+      },
+    },
+    { token: params.token, timeoutMs: COACH_TIMEOUT_MS }
+  );
+}
+
+/** Menu harian dari Nutrition AI. `avoid` berisi menu kemarin agar menunya bervariasi. */
+export function generateDailyMeals(params: {
+  profile: UserProfile;
+  date: string;
+  targetCalories: number;
+  targetProteinG: number;
+  avoid: string[];
+  token?: string | null;
+  consent: boolean;
+}): Promise<ApiResult<Record<string, unknown>>> {
+  const payload = buildBackendPayload(params.profile, params.consent);
+  return postJson(
+    "/api/v1/ai/daily-meals",
+    {
+      profile: payload.profile,
+      privacy: payload.privacy,
+      date: params.date,
+      targets: { calories_kcal: params.targetCalories, protein_g: params.targetProteinG },
+      avoid: params.avoid.slice(0, 10),
+    },
+    { token: params.token, timeoutMs: COACH_TIMEOUT_MS }
+  );
 }
 
 export function analyzeFoodPhotoBase64(params: {
