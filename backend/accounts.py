@@ -10,9 +10,10 @@ from __future__ import annotations
 import base64
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import hmac
+import json
 import os
 from pathlib import Path
 import re
@@ -123,6 +124,22 @@ class Database:
                     expires_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+                CREATE TABLE IF NOT EXISTS push_subscriptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    endpoint TEXT NOT NULL UNIQUE,
+                    p256dh TEXT NOT NULL,
+                    auth TEXT NOT NULL,
+                    tz_offset_minutes INTEGER NOT NULL DEFAULT 420,
+                    reminders_json TEXT NOT NULL DEFAULT '[]',
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS push_sent (
+                    subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+                    reminder_key TEXT NOT NULL,
+                    sent_date TEXT NOT NULL,
+                    PRIMARY KEY (subscription_id, reminder_key, sent_date)
+                );
                 """
             )
 
@@ -190,3 +207,75 @@ class Database:
     def count_users(self) -> int:
         with closing(self._connect()) as conn:
             return int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+
+    # --- Web Push ---------------------------------------------------------------------
+
+    def save_push_subscription(
+        self,
+        user_id: int,
+        *,
+        endpoint: str,
+        p256dh: str,
+        auth: str,
+        tz_offset_minutes: int,
+        reminders: list[dict[str, object]],
+    ) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO push_subscriptions "
+                "(user_id, endpoint, p256dh, auth, tz_offset_minutes, reminders_json, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, "
+                "p256dh = excluded.p256dh, auth = excluded.auth, "
+                "tz_offset_minutes = excluded.tz_offset_minutes, "
+                "reminders_json = excluded.reminders_json, updated_at = excluded.updated_at",
+                (
+                    user_id,
+                    endpoint,
+                    p256dh,
+                    auth,
+                    tz_offset_minutes,
+                    json.dumps(reminders, ensure_ascii=False),
+                    _now().isoformat(),
+                ),
+            )
+
+    def delete_push_subscription(self, endpoint: str, user_id: int | None = None) -> None:
+        with closing(self._connect()) as conn, conn:
+            if user_id is None:
+                conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
+            else:
+                conn.execute(
+                    "DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?",
+                    (endpoint, user_id),
+                )
+
+    def push_subscriptions(self, user_id: int | None = None) -> list[dict[str, object]]:
+        query = "SELECT * FROM push_subscriptions"
+        params: tuple[object, ...] = ()
+        if user_id is not None:
+            query += " WHERE user_id = ?"
+            params = (user_id,)
+        with closing(self._connect()) as conn:
+            rows = conn.execute(query, params).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["reminders"] = json.loads(str(item.pop("reminders_json")))
+            except ValueError:
+                item["reminders"] = []
+            result.append(item)
+        return result
+
+    def claim_push(self, subscription_id: int, reminder_key: str, sent_date: str) -> bool:
+        """Tandai pengingat terkirim. False bila sudah pernah dikirim (aman untuk banyak worker)."""
+        with closing(self._connect()) as conn, conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO push_sent (subscription_id, reminder_key, sent_date) VALUES (?, ?, ?)",
+                (subscription_id, reminder_key, sent_date),
+            )
+            # Catatan lama dibersihkan relatif terhadap tanggal pengiriman ini.
+            cutoff = (date.fromisoformat(sent_date) - timedelta(days=3)).isoformat()
+            conn.execute("DELETE FROM push_sent WHERE sent_date < ?", (cutoff,))
+            return cursor.rowcount == 1

@@ -19,7 +19,8 @@ import {
   X,
 } from "lucide-react";
 import { ShibaMascot } from "../../components/ShibaMascot";
-import { splitIngredients, youtubeSearchUrl } from "../../lib/coach";
+import { splitIngredients } from "../../lib/coach";
+import { YouTubeButton } from "../../components/YouTubeButton";
 import { CalorieRingSvg, FlatCard, IconDot, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import type {
   AiPlan,
@@ -454,16 +455,14 @@ export function NutritionTab({
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
-                <a
-                  href={youtubeSearchUrl(meal.youtubeQuery ?? `resep ${meal.name}`)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Video cara memasak ${meal.name} di YouTube`}
-                  className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full bg-brand-redTint text-[12px] font-semibold text-brand-red active:bg-brand-red/20"
+                <YouTubeButton
+                  query={meal.youtubeQuery ?? `resep ${meal.name}`}
+                  ariaLabel={`Video cara memasak ${meal.name} di YouTube`}
+                  className="mt-3 flex h-10 items-center justify-center gap-1.5 rounded-full bg-brand-redTint text-[12px] font-semibold text-brand-red active:bg-brand-red/20"
                 >
                   <PlayCircle className="h-4 w-4" aria-hidden />
                   Cara masak
-                </a>
+                </YouTubeButton>
               </div>
             ))}
           </div>
@@ -888,16 +887,14 @@ function PantryPlanner({
                     </p>
                   )}
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    <a
-                      href={youtubeSearchUrl(meal.youtubeQuery)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Video cara memasak ${meal.name} di YouTube`}
+                    <YouTubeButton
+                      query={meal.youtubeQuery}
+                      ariaLabel={`Video cara memasak ${meal.name} di YouTube`}
                       className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-brand-redTint text-[13px] font-semibold text-brand-red active:bg-brand-red/20"
                     >
                       <PlayCircle className="h-4 w-4" aria-hidden />
                       Cara masak
-                    </a>
+                    </YouTubeButton>
                     <button
                       type="button"
                       disabled={done}

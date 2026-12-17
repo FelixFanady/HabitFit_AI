@@ -13,7 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { ShibaMascot } from "./ShibaMascot";
-import { buildTimerSteps, formatClock, totalSeconds, youtubeSearchUrl } from "../lib/coach";
+import { buildTimerSteps, formatClock, totalSeconds } from "../lib/coach";
+import { YouTubeButton } from "./YouTubeButton";
 import type { WeeklyRoutine, WorkoutPlan } from "../types/habitfit";
 
 type Phase = "loading" | "error" | "overview" | "running" | "done";
@@ -30,18 +31,16 @@ function vibrate(pattern: number | number[]) {
 
 function TutorialLink({ query, label = "Tutorial", dark = false }: { query: string; label?: string; dark?: boolean }) {
   return (
-    <a
-      href={youtubeSearchUrl(query)}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`${label} di YouTube: ${query}`}
+    <YouTubeButton
+      query={query}
+      ariaLabel={`${label} di YouTube: ${query}`}
       className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold ${
         dark ? "bg-white/15 text-white active:bg-white/25" : "bg-brand-redTint text-brand-red active:bg-brand-red/20"
       }`}
     >
       <PlayCircle className="h-4 w-4" aria-hidden />
       {label}
-    </a>
+    </YouTubeButton>
   );
 }
 
@@ -412,7 +411,7 @@ export function WorkoutSession({
           ))}
         </ol>
         <p className="mt-3 text-[11px] leading-snug text-muted">
-          Tutorial membuka hasil pencarian YouTube dari kata kunci Fitness AI. Hentikan bila terasa nyeri.
+          Video tutorial dicari dari kata kunci Fitness AI. Hentikan bila terasa nyeri.
         </p>
       </div>
 

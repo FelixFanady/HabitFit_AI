@@ -8,6 +8,7 @@ import { InstallPwaBanner, OfflineBanner } from "../components/ui";
 import { useAgendaReminders } from "../hooks/useAgendaReminders";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { notificationSupport } from "../lib/notifications";
+import { disablePush, sendTestPush } from "../lib/push";
 import { TAB_TOURS, TOUR_LABELS } from "../lib/tours";
 import { HomeTab } from "./tabs/HomeTab";
 import { NutritionTab } from "./tabs/NutritionTab";
@@ -49,7 +50,8 @@ export function MainShell({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [workoutRoutine, setWorkoutRoutine] = useState<WeeklyRoutine | null>(null);
   const online = useOnlineStatus();
-  useAgendaReminders(store.agendas, store.notificationsEnabled);
+  const sessionToken = store.session?.token ?? null;
+  const { pushActive } = useAgendaReminders(store.agendas, store.notificationsEnabled, sessionToken);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -141,6 +143,11 @@ export function MainShell({
             consumedCalories={store.consumedCalories}
             consumedProtein={store.consumedProtein}
             dailyIntake={store.dailyIntake}
+            targetCalories={store.targetCalories}
+            activityDates={store.activityDates}
+            weeklyReview={store.weeklyReview}
+            weeklyReviewLoading={store.weeklyReviewStatus === "loading"}
+            onEnsureWeeklyReview={(force) => void store.ensureWeeklyReview(force)}
             onSaveWeight={store.addWeightEntry}
             onBack={() => setActiveTab("beranda")}
           />
@@ -179,8 +186,13 @@ export function MainShell({
         <NotificationSheet
           enabled={store.notificationsEnabled}
           agendas={store.agendas}
-          onChange={store.setNotificationsEnabled}
+          onChange={(on) => {
+            store.setNotificationsEnabled(on);
+            if (!on) void disablePush(sessionToken);
+          }}
           onClose={() => setNotificationsOpen(false)}
+          pushActive={pushActive}
+          onTestPush={sessionToken ? () => sendTestPush(sessionToken) : undefined}
         />
       )}
 

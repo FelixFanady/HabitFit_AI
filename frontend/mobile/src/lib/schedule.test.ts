@@ -43,7 +43,8 @@ describe("buildLocalWeekly", () => {
     expect(buildLocalWeekly(profile)).toHaveLength(3);
     expect(buildLocalWeekly({ ...profile, activityLevel: "Tinggi" })).toHaveLength(4);
     expect(buildLocalWeekly(profile)[0].timeLabel).toBe("06.00");
-    expect(buildLocalWeekly({ ...profile, busiestTime: "Malam" })[0].timeLabel).toBe("17.00");
+    expect(buildLocalWeekly({ ...profile, busiestTime: "Pagi" })[0].timeLabel).toBe("17.00");
+    expect(buildLocalWeekly({ ...profile, wakeTime: "07:00", busiestTime: "Malam" })[0].timeLabel).toBe("07.30");
   });
 });
 

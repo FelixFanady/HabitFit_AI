@@ -18,11 +18,17 @@ export function NotificationSheet({
   agendas,
   onChange,
   onClose,
+  pushActive = false,
+  onTestPush,
 }: {
   enabled: boolean;
   agendas: AgendaItem[];
   onChange: (enabled: boolean) => void;
   onClose: () => void;
+  /** Pengingat dikirim server lewat Web Push, jadi tetap muncul walau aplikasi ditutup. */
+  pushActive?: boolean;
+  /** Kirim notifikasi tes lewat server (Web Push). */
+  onTestPush?: () => Promise<boolean>;
 }) {
   const [support, setSupport] = useState<NotificationSupport>(() => notificationSupport());
   const [busy, setBusy] = useState(false);
@@ -55,7 +61,10 @@ export function NotificationSheet({
   };
 
   const sendTest = async () => {
-    const ok = await showSystemNotification("Tes notifikasi", "Notifikasi HabitFit berfungsi di perangkat ini.", "habitfit-test");
+    const ok =
+      pushActive && onTestPush
+        ? await onTestPush()
+        : await showSystemNotification("Tes notifikasi", "Notifikasi HabitFit berfungsi di perangkat ini.", "habitfit-test");
     setTestSent(ok);
     setTimeout(() => setTestSent(false), 2500);
   };
@@ -66,7 +75,9 @@ export function NotificationSheet({
       : support === "denied"
         ? "Notifikasi diblokir. Izinkan lewat pengaturan situs di browser, lalu coba lagi."
         : active
-          ? "Kamu diingatkan saat jam agenda tiba."
+          ? pushActive
+            ? "Kamu diingatkan saat jam agenda tiba, walau aplikasi ditutup."
+            : "Kamu diingatkan saat jam agenda tiba."
           : "Nyalakan agar Shiba mengingatkan agendamu.";
 
   return (
@@ -179,6 +190,11 @@ export function NotificationSheet({
               <Send className="h-4 w-4" aria-hidden />
               {testSent ? "Terkirim, cek notifikasimu" : "Kirim notifikasi tes"}
             </button>
+            <p className="text-center text-[11px] leading-snug text-muted">
+              {pushActive
+                ? "Pengingat dikirim server, jadi tetap muncul walau aplikasi ditutup."
+                : "Pengingat berjalan selama aplikasi terbuka. Pasang aplikasi ke Layar Utama agar tetap muncul saat ditutup."}
+            </p>
           </section>
         )}
       </div>

@@ -13,6 +13,7 @@ import {
   summarizeAdjustments,
   todayISO,
 } from "./health";
+import { personalTimes } from "./schedule";
 import type { UserProfile, WeightEntry } from "../types/habitfit";
 
 const profile: UserProfile = {
@@ -100,12 +101,23 @@ describe("rencana dan agenda", () => {
     expect(new Set(agendas.map((a) => a.id)).size).toBe(agendas.length);
     expect(agendas[0].id).toMatch(/^[0-9a-f-]{36}$/);
     expect(agendas.every((a) => a.source === "plan")).toBe(true);
+    // Bangun 05.30: latihan 30 menit setelah bangun.
     expect(agendas.some((a) => a.agent === "fitness" && a.timeLabel === "06.00")).toBe(true);
   });
 
-  it("jam latihan sore untuk pengguna yang tersibuk bukan siang", () => {
-    const agendas = buildAgendaFromPlan(buildLocalPlan(profile), { ...profile, busiestTime: "Malam" });
+  it("jam latihan sore bila waktu tersibuk pengguna adalah pagi", () => {
+    const agendas = buildAgendaFromPlan(buildLocalPlan(profile), { ...profile, busiestTime: "Pagi" });
     expect(agendas.some((a) => a.agent === "fitness" && a.timeLabel === "17.00")).toBe(true);
+  });
+
+  it("jam agenda mengikuti jam bangun pengguna", () => {
+    const early = personalTimes({ wakeTime: "05:00", busiestTime: "Siang" });
+    expect(early).toMatchObject({ breakfast: "05.45", lunch: "11.45", workout: "05.30", bedtime: "21.00" });
+    expect(early.habits).toEqual(["20.00", "20.30", "19.00"]);
+    const late = personalTimes({ wakeTime: "07:30", busiestTime: "Sore" });
+    expect(late).toMatchObject({ breakfast: "08.15", lunch: "12.30", dinner: "19.00", walk: "19.45", bedtime: "23.30" });
+    // Jam bangun dini hari tidak membuat tidur jatuh di hari sebelumnya secara salah.
+    expect(personalTimes({ wakeTime: "04:00", busiestTime: "Malam" }).bedtime).toBe("20.00");
   });
 });
 

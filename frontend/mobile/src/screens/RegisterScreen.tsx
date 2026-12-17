@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { BrandHeader, FlatCard, MedicalDisclaimer } from "../components/ui";
 import type { AuthResult } from "../hooks/useHabitFitStore";
@@ -127,7 +127,7 @@ export function RegisterScreen({
                 autoComplete={isLogin ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                 className="h-12 w-full rounded-2xl border border-transparent bg-canvas pl-4 pr-11 text-sm text-ink outline-none transition-colors focus:border-brand-orange"
               />
               <button

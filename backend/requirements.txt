@@ -5,3 +5,5 @@ pydantic>=2.7.0,<3.0
 python-dotenv>=1.0.0,<2.0
 python-multipart>=0.0.9,<1.0
 pillow>=10.0.0
+# Web Push (notifikasi pengingat saat aplikasi ditutup) dan pembuat kunci VAPID.
+pywebpush>=2.0.0,<3.0

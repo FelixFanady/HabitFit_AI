@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BadgeCheck,
   Beef,
   Flame,
   Footprints,
+  Check,
   History,
-  Lock,
+  RefreshCw,
   Scale,
   Target,
   TrendingDown,
@@ -21,10 +22,12 @@ import {
   StatTile,
 } from "../../components/ui";
 import { ScrollList } from "../../components/ScrollList";
+import { WeeklyChart } from "../../components/WeeklyChart";
 import { WeightChart } from "../../components/WeightChart";
 import { computeBmi } from "../../lib/api";
 import { dateLabel, todayISO } from "../../lib/health";
-import type { DailyIntake, UserProfile, WeightEntry } from "../../types/habitfit";
+import { buildWeekDays, weekStats } from "../../lib/weekly";
+import type { DailyIntake, UserProfile, WeeklyReview, WeightEntry } from "../../types/habitfit";
 
 const fmt = (n: number) => n.toFixed(1).replace(".", ",");
 
@@ -40,7 +43,19 @@ export function ProgressTab({
   dailyIntake = {},
   onSaveWeight,
   onBack,
+  targetCalories = 0,
+  activityDates = [],
+  weeklyReview = null,
+  weeklyReviewLoading = false,
+  onEnsureWeeklyReview,
 }: {
+  targetCalories?: number;
+  activityDates?: string[];
+  /** Evaluasi 7 hari terakhir dari Progress AI (atau hitungan lokal). */
+  weeklyReview?: WeeklyReview | null;
+  weeklyReviewLoading?: boolean;
+  /** Buat evaluasi mingguan (sekali sehari). `force` membuat ulang. */
+  onEnsureWeeklyReview?: (force?: boolean) => void;
   profile: UserProfile;
   weightHistory: WeightEntry[];
   latestWeight: number;
@@ -58,10 +73,10 @@ export function ProgressTab({
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [weightInput, setWeightInput] = useState(latestWeight.toFixed(1));
   const [weightError, setWeightError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
 
   const todayIso = todayISO();
   const todayEntry = weightHistory.find((w) => w.isoDate === todayIso);
-  const weightLocked = Boolean(todayEntry);
 
   // Statistik untuk tanggal yang dipilih di strip tanggal.
   const selectedIso = todayISO(selectedDate);
@@ -81,27 +96,42 @@ export function ProgressTab({
   const bmi = computeBmi(profile);
 
   const handleSave = () => {
-    if (weightLocked) return;
     const parsed = Number(weightInput.replace(",", "."));
     if (!Number.isFinite(parsed) || parsed < 20 || parsed > 400) {
       setWeightError("Isi berat 20 sampai 400 kg.");
       return;
     }
-    const previous = weightHistory[weightHistory.length - 1]?.weightKg;
+    // Dibandingkan dengan catatan hari sebelumnya, bukan catatan hari ini yang sedang diperbarui.
+    const earlier = weightHistory.filter((w) => w.isoDate !== todayIso);
+    const previous = earlier[earlier.length - 1]?.weightKg;
     if (previous !== undefined && Math.abs(parsed - previous) > 5) {
       // Perubahan lebih dari 5 kg sejak catatan terakhir hampir pasti salah ketik.
-      if (!window.confirm(`Berat berubah ${fmt(Math.abs(parsed - previous))} kg dari catatan terakhir. Simpan? Berat hari ini tidak bisa diubah lagi.`)) {
+      if (!window.confirm(`Berat berubah ${fmt(Math.abs(parsed - previous))} kg dari catatan terakhir. Simpan?`)) {
         return;
       }
     }
     setWeightError(null);
-    if (onSaveWeight(Math.round(parsed * 10) / 10) === false) {
-      setWeightError("Berat hari ini sudah dicatat.");
-    }
+    onSaveWeight(Math.round(parsed * 10) / 10);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 1800);
   };
 
   // Riwayat: 3 baris terlihat, sisanya digulir. Seluruh catatan tetap terlihat di grafik.
   const history = [...weightHistory].reverse();
+
+  // 7 hari terakhir. Asupan hari ini diambil langsung agar selalu terbaru.
+  const weekDays = buildWeekDays(
+    { ...dailyIntake, [todayIso]: { kcal: consumedCalories, protein: Math.round(consumedProtein) } },
+    weightHistory,
+    activityDates
+  );
+  const stats = weekStats(weekDays, targetCalories);
+
+  const ensureRef = useRef(onEnsureWeeklyReview);
+  ensureRef.current = onEnsureWeeklyReview;
+  useEffect(() => {
+    ensureRef.current?.();
+  }, []);
 
   return (
     <div className="flex flex-col gap-6">
@@ -194,6 +224,75 @@ export function ProgressTab({
         )}
       </section>
 
+      {/* Ringkasan 7 hari terakhir */}
+      <section aria-label="7 hari terakhir" className="flex flex-col gap-3">
+        <SectionTitle title="7 Hari Terakhir" />
+        <FlatCard className="p-5">
+          <div className="grid grid-cols-3 gap-2">
+            <WeekStat value={stats.avgKcal !== null ? stats.avgKcal.toLocaleString("id-ID") : "-"} unit="kkal" label="Rata-rata" />
+            <WeekStat value={stats.avgProtein !== null ? String(stats.avgProtein) : "-"} unit="g" label="Protein" />
+            <WeekStat value={`${stats.activeDays}/7`} unit="hari" label="Aktif" />
+          </div>
+          <div className="mt-5">
+            <WeeklyChart
+              days={weekDays}
+              targetKcal={targetCalories}
+              selectedIso={selectedIso}
+              onSelect={(iso) => {
+                const [y, m, d] = iso.split("-").map(Number);
+                setSelectedDate(new Date(y, m - 1, d));
+              }}
+            />
+          </div>
+        </FlatCard>
+
+        {/* Evaluasi mingguan */}
+        <div className="rounded-[24px] bg-gradient-to-br from-brand-blue to-[#1d3358] p-5 text-white" aria-busy={weeklyReviewLoading}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold">
+              Evaluasi mingguan · {weeklyReview?.source === "ai" ? "Progress AI" : "dihitung dari catatanmu"}
+            </span>
+            {onEnsureWeeklyReview && (
+              <button
+                type="button"
+                aria-label="Perbarui evaluasi mingguan"
+                disabled={weeklyReviewLoading}
+                onClick={() => onEnsureWeeklyReview(true)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 active:bg-white/25 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${weeklyReviewLoading ? "animate-spin" : ""}`} />
+              </button>
+            )}
+          </div>
+          {weeklyReviewLoading && !weeklyReview ? (
+            <p role="status" className="mt-3 text-[14px] text-white/85">
+              Progress AI sedang menilai minggumu...
+            </p>
+          ) : weeklyReview ? (
+            <>
+              <p className="mt-3 text-[15px] font-medium leading-snug">{weeklyReview.summary}</p>
+              {weeklyReview.highlights.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {weeklyReview.highlights.map((item) => (
+                    <span key={item} className="rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {weeklyReview.focus && (
+                <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2.5 text-[13px] leading-snug">
+                  <span className="font-semibold text-brand-orange">Fokus minggu depan: </span>
+                  {weeklyReview.focus}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-3 text-[13px] text-white/80">Catat makan dan berat untuk melihat evaluasi mingguan.</p>
+          )}
+        </div>
+      </section>
+
       {/* Grafik tren */}
       <FlatCard data-tour="progres-chart" className="p-5">
         <div className="mb-3">
@@ -218,8 +317,7 @@ export function ProgressTab({
                 inputMode="decimal"
                 aria-label="Berat hari ini (kg)"
                 aria-invalid={weightError ? true : undefined}
-                readOnly={weightLocked}
-                value={weightLocked && todayEntry ? fmt(todayEntry.weightKg) : weightInput}
+                value={weightInput}
                 onChange={(e) => {
                   const next = e.target.value;
                   if (/^\d{0,3}([.,]\d?)?$/.test(next)) {
@@ -227,21 +325,24 @@ export function ProgressTab({
                     setWeightError(null);
                   }
                 }}
-                className="w-12 bg-transparent text-right text-[13px] font-semibold text-ink outline-none read-only:text-muted"
+                className="w-14 bg-transparent text-right text-[13px] font-semibold text-ink outline-none"
               />
               <span className="ml-1 text-[11px] text-muted">kg</span>
             </div>
             <button
               type="button"
               onClick={handleSave}
-              disabled={weightLocked}
-              className="flex h-9 items-center gap-1 rounded-full bg-brand-orange px-4 text-[13px] font-semibold text-white active:bg-brand-orangeDark disabled:bg-brand-green"
+              className={`flex h-9 items-center gap-1 rounded-full px-4 text-[13px] font-semibold text-white ${
+                savedNotice ? "bg-brand-green" : "bg-brand-orange active:bg-brand-orangeDark"
+              }`}
             >
-              {weightLocked ? (
+              {savedNotice ? (
                 <>
-                  <Lock className="h-3.5 w-3.5" aria-hidden />
+                  <Check className="h-3.5 w-3.5" aria-hidden />
                   Tersimpan
                 </>
+              ) : todayEntry ? (
+                "Perbarui"
               ) : (
                 "Simpan"
               )}
@@ -254,9 +355,9 @@ export function ProgressTab({
           </p>
         ) : (
           <p className="mt-2 px-2 text-[12px] text-muted">
-            {weightLocked
-              ? "Berat hari ini sudah dicatat dan tidak bisa diubah. Catat lagi besok."
-              : "Berat hanya bisa disimpan sekali sehari, jadi periksa angkanya dulu."}
+            {todayEntry
+              ? `Tercatat ${fmt(todayEntry.weightKg)} kg hari ini. Bisa diperbarui kapan saja.`
+              : "Belum ada catatan berat hari ini."}
           </p>
         )}
       </FlatCard>
@@ -308,6 +409,18 @@ export function ProgressTab({
           ))}
         </ScrollList>
       </section>
+    </div>
+  );
+}
+
+function WeekStat({ value, unit, label }: { value: string; unit: string; label: string }) {
+  return (
+    <div className="min-w-0 rounded-2xl bg-canvas px-3 py-2.5">
+      <p className="flex items-baseline gap-1">
+        <span className="tabular-nums text-[17px] font-semibold text-ink">{value}</span>
+        <span className="text-[11px] text-muted">{unit}</span>
+      </p>
+      <p className="truncate text-[11px] text-muted">{label}</p>
     </div>
   );
 }

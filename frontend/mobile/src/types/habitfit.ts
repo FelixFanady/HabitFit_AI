@@ -93,6 +93,16 @@ export interface DailyIntake {
   protein: number;
 }
 
+/** Evaluasi 7 hari terakhir dari Progress AI (atau hitungan lokal bila AI tidak tersedia). */
+export interface WeeklyReview {
+  /** Tanggal evaluasi dibuat (YYYY-MM-DD). Dibuat ulang paling sering sekali sehari. */
+  date: string;
+  summary: string;
+  highlights: string[];
+  focus: string;
+  source: "ai" | "local";
+}
+
 /** Menu dari fitur Siapkan Menu: dimasak dari bahan yang ada di dapur pengguna. */
 export interface PantryMeal {
   id: string;

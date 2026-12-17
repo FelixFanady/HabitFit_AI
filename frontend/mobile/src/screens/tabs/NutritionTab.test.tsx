@@ -169,8 +169,14 @@ describe("Nutrisi: Siapkan Menu dari isi dapur", () => {
     expect(sheet.textContent).toContain("Omelet bayam");
     expect(sheet.textContent).toContain("Perlu beli: Keju");
     expect(sheet.textContent).toContain("Tidak dipakai karena alergimu: Udang");
-    const video = sheet.querySelector('a[aria-label="Video cara memasak Omelet bayam di YouTube"]') as HTMLAnchorElement;
-    expect(video.href).toContain("youtube.com/results?search_query=resep%20omelet%20bayam");
+    // Tanpa sesi/API key YouTube, lembar video menawarkan pencarian YouTube dari kata kunci AI.
+    const video = sheet.querySelector('button[aria-label="Video cara memasak Omelet bayam di YouTube"]')!;
+    await act(async () => {
+      video.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const fallback = document.querySelector('[role="dialog"][aria-label="Video tutorial"] a') as HTMLAnchorElement;
+    expect(fallback.href).toContain("youtube.com/results?search_query=resep%20omelet%20bayam");
+    click(document.querySelector('[aria-label="Tutup video"]')!);
 
     click(sheet.querySelector('[aria-label="Catat Omelet bayam"]')!);
     expect(onAddMeal).toHaveBeenCalledWith(

@@ -324,6 +324,16 @@ Return valid JSON only with these keys:
             self._call_chat, profile, date=date, targets=targets, avoid=avoid
         )
 
+    def generate_weekly_review(
+        self,
+        *,
+        profile: dict[str, Any],
+        days: list[dict[str, Any]],
+        targets: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Evaluasi 7 hari terakhir dari Progress AI."""
+        return coach.generate_weekly_review(self._call_chat, profile, days=days, targets=targets)
+
     def generate_pantry_meals(
         self,
         *,

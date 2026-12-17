@@ -47,6 +47,21 @@ class Settings:
     max_image_bytes: int = 5 * 1024 * 1024
     rate_limit_auth_per_minute: int = 10
     db_path: str = ""
+    # Web Push (VAPID). Buat pasangan kunci dengan scripts/generate_vapid_keys.py.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""
+    push_scheduler_enabled: bool = True
+    # YouTube Data API v3 untuk memutar video tutorial di dalam aplikasi.
+    youtube_api_key: str = ""
+
+    @property
+    def push_configured(self) -> bool:
+        return not _is_placeholder(self.vapid_public_key) and not _is_placeholder(self.vapid_private_key)
+
+    @property
+    def youtube_configured(self) -> bool:
+        return not _is_placeholder(self.youtube_api_key)
 
     @property
     def gemini_configured(self) -> bool:
@@ -105,4 +120,9 @@ def get_settings() -> Settings:
         max_image_bytes=_int_env("HABITFIT_MAX_IMAGE_BYTES", 5 * 1024 * 1024, minimum=1024),
         rate_limit_auth_per_minute=_int_env("HABITFIT_RATE_LIMIT_AUTH_PER_MIN", 10),
         db_path=os.getenv("HABITFIT_DB_PATH", "").strip() or str(project_root / "data" / "habitfit.db"),
+        vapid_public_key=os.getenv("VAPID_PUBLIC_KEY", "").strip(),
+        vapid_private_key=os.getenv("VAPID_PRIVATE_KEY", "").strip(),
+        vapid_subject=os.getenv("VAPID_SUBJECT", "").strip(),
+        push_scheduler_enabled=os.getenv("HABITFIT_PUSH_SCHEDULER", "1").strip() != "0",
+        youtube_api_key=os.getenv("YOUTUBE_API_KEY", "").strip(),
     )

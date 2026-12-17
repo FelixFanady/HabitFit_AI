@@ -1,4 +1,4 @@
-import { buildLocalWeekly, parseWeekly } from "./schedule";
+import { buildLocalWeekly, parseWeekly, personalTimes } from "./schedule";
 import type {
   AgendaItem,
   AiPlan,
@@ -169,12 +169,16 @@ export function buildLocalPlan(profile: UserProfile, sourceNote?: string): AiPla
   };
 }
 
-/** Ubah rencana menjadi agenda. Jam ditetapkan dari slot tetap, bukan klaim dari AI. */
+/**
+ * Ubah rencana menjadi agenda. Jam dipersonalisasi dari jam bangun dan waktu tersibuk pengguna
+ * (lihat `personalTimes`), bukan slot tetap dan bukan klaim dari AI.
+ */
 export function buildAgendaFromPlan(plan: AiPlan, profile: UserProfile): AgendaItem[] {
   const origin = plan.source === "ai" ? "Saran AI" : "Simulasi lokal";
-  const workoutTime = profile.busiestTime === "Siang" ? "06.00" : "17.00";
-  const mealSlots = ["07.30", "12.30", "18.30"];
-  const habitSlots = ["21.30", "22.00", "20.30"];
+  const times = personalTimes(profile);
+  const workoutTime = times.workout;
+  const mealSlots = [times.breakfast, times.lunch, times.dinner];
+  const habitSlots = times.habits;
   const items: AgendaItem[] = [];
 
   plan.nutrition.slice(0, 3).forEach((title, i) =>
@@ -191,7 +195,7 @@ export function buildAgendaFromPlan(plan: AiPlan, profile: UserProfile): AgendaI
   plan.movement.slice(0, 2).forEach((title, i) =>
     items.push({
       id: newId(),
-      timeLabel: i === 0 ? workoutTime : "16.00",
+      timeLabel: i === 0 ? workoutTime : times.walk,
       title,
       subtitle: `Aktivitas · ${origin}`,
       agent: "fitness",

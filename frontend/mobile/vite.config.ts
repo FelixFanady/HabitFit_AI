@@ -60,6 +60,8 @@ export default defineConfig(({ mode }) => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
+          // Penangan notifikasi push (public/push-sw.js) dimuat ke service worker hasil build.
+          importScripts: ["/push-sw.js"],
         },
         devOptions: { enabled: false },
       }),

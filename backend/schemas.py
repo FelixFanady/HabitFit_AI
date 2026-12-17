@@ -42,6 +42,33 @@ class PantryRequest(BaseModel):
     mime_type: str = "image/jpeg"
 
 
+class WeeklyReviewRequest(BaseModel):
+    profile: dict[str, Any]
+    privacy: dict[str, Any] = Field(default_factory=dict)
+    days: list[dict[str, Any]] = Field(default_factory=list, max_length=7)
+    targets: dict[str, Any] = Field(default_factory=dict)
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubscription(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: PushKeys
+
+
+class PushSubscribeRequest(BaseModel):
+    subscription: PushSubscription
+    tz_offset_minutes: int = Field(default=420, ge=-720, le=840)
+    reminders: list[dict[str, Any]] = Field(default_factory=list, max_length=60)
+
+
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)

@@ -44,8 +44,9 @@ label {
   touch-action: manipulation;
 }
 
-/* iOS Safari memperbesar halaman saat fokus ke input berukuran di bawah 16px. */
-@media (max-width: 640px) {
+/* iOS Safari memperbesar halaman saat fokus ke input berukuran di bawah 16px. Berlaku untuk semua
+   perangkat layar sentuh, termasuk HP mode lanskap dan tablet yang lebih lebar dari 640px. */
+@media (max-width: 1024px), (pointer: coarse) {
   input,
   select,
   textarea {

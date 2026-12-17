@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { todayISO } from "../lib/health";
 import { dueAgendas, showSystemNotification } from "../lib/notifications";
+import { registerPush } from "../lib/push";
 import type { AgendaItem } from "../types/habitfit";
 
 const CHECK_EVERY_MS = 30_000;
@@ -24,15 +25,49 @@ function saveSent(today: string, ids: Set<string>) {
 }
 
 /**
- * Kirim notifikasi saat jam agenda tiba. Berjalan selama aplikasi terbuka atau masih aktif di
- * latar. Notifikasi saat aplikasi benar-benar ditutup butuh Web Push dari server.
+ * Pengingat agenda. Bila Web Push tersedia, daftar pengingat dikirim ke server sehingga
+ * notifikasi tetap muncul walau aplikasi ditutup. Bila tidak (server belum diatur, mode dev,
+ * atau browser tidak mendukung), aplikasi memakai pengingat lokal selama aplikasi terbuka.
+ * Mengembalikan `pushActive` agar tampilan bisa menjelaskan mode yang sedang dipakai.
  */
-export function useAgendaReminders(agendas: AgendaItem[], enabled: boolean) {
+export function useAgendaReminders(
+  agendas: AgendaItem[],
+  enabled: boolean,
+  token?: string | null
+): { pushActive: boolean } {
   const agendasRef = useRef(agendas);
   agendasRef.current = agendas;
+  const [pushActive, setPushActive] = useState(false);
 
+  // Langganan push saat notifikasi dinyalakan (dan setiap login ulang).
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !token) {
+      setPushActive(false);
+      return;
+    }
+    let cancelled = false;
+    void registerPush(token, agendasRef.current).then((ok) => {
+      if (!cancelled) setPushActive(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, token]);
+
+  // Agenda berubah (ditambah, dicentang, rencana baru): kirim daftar terbaru ke server.
+  useEffect(() => {
+    if (!pushActive || !token) return;
+    const timer = setTimeout(() => {
+      void registerPush(token, agendas).then((ok) => {
+        if (!ok) setPushActive(false);
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [agendas, pushActive, token]);
+
+  // Cadangan lokal: hanya bila push tidak aktif, agar tidak ada notifikasi ganda.
+  useEffect(() => {
+    if (!enabled || pushActive) return;
     const check = () => {
       const now = new Date();
       const today = todayISO(now);
@@ -55,5 +90,7 @@ export function useAgendaReminders(agendas: AgendaItem[], enabled: boolean) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled]);
+  }, [enabled, pushActive]);
+
+  return { pushActive };
 }

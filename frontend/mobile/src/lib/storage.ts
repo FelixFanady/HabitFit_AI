@@ -6,6 +6,7 @@ import type {
   MainTab,
   MealLog,
   UserProfile,
+  WeeklyReview,
   WeightEntry,
   WorkoutPlan,
 } from "../types/habitfit";
@@ -48,6 +49,8 @@ export interface PersistedState {
   dailyMeals?: DailyMeals | null;
   /** Sesi latihan terpandu dari Fitness AI, dengan kunci `workoutKey`. */
   workoutPlans?: Record<string, WorkoutPlan>;
+  /** Evaluasi 7 hari terakhir terakhir yang dibuat. */
+  weeklyReview?: WeeklyReview | null;
 }
 
 export function loadState(): Partial<PersistedState> | null {

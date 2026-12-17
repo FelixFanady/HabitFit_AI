@@ -1,3 +1,4 @@
+import { personalTimes } from "./schedule";
 import type { FoodVisionResult, UserProfile, WeeklyRoutine } from "../types/habitfit";
 
 /** Kosong = same-origin. Dev/preview Vite meneruskan /api ke backend lewat proxy. */
@@ -31,7 +32,8 @@ export function buildBackendPayload(profile: UserProfile, consent: boolean) {
       country: "Indonesia",
     },
     daily_context: {
-      preferred_workout_time: profile.busiestTime === "Siang" ? "06:00" : "17:00",
+      // Jam latihan yang sama dengan agenda di aplikasi, agar AI dan jadwal tidak bertentangan.
+      preferred_workout_time: personalTimes(profile).workout.replace(".", ":"),
       available_minutes: 30,
       sleep_last_night: { wake_time: profile.wakeTime },
       busiest_time: profile.busiestTime.toLowerCase(),
@@ -169,6 +171,28 @@ export function generateDailyMeals(params: {
       date: params.date,
       targets: { calories_kcal: params.targetCalories, protein_g: params.targetProteinG },
       avoid: params.avoid.slice(0, 10),
+    },
+    { token: params.token, timeoutMs: COACH_TIMEOUT_MS }
+  );
+}
+
+/** Evaluasi mingguan dari Progress AI untuk 7 hari terakhir. */
+export function generateWeeklyReview(params: {
+  profile: UserProfile;
+  days: { date: string; kcal: number | null; protein: number | null; weight: number | null; active: boolean }[];
+  targetCalories: number;
+  targetProteinG: number;
+  token?: string | null;
+  consent: boolean;
+}): Promise<ApiResult<Record<string, unknown>>> {
+  const payload = buildBackendPayload(params.profile, params.consent);
+  return postJson(
+    "/api/v1/ai/weekly-review",
+    {
+      profile: payload.profile,
+      privacy: payload.privacy,
+      days: params.days,
+      targets: { calories_kcal: params.targetCalories, protein_g: params.targetProteinG },
     },
     { token: params.token, timeoutMs: COACH_TIMEOUT_MS }
   );

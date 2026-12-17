@@ -19,6 +19,7 @@ from ai.openrouter_client import OpenRouterError
 
 from .config import ALLOWED_IMAGE_MIME_TYPES, get_settings
 from .accounts import AccountError, Database
+from .push import PushScheduler, sanitize_reminders, send_push
 from .schemas import (
     AuthResponse,
     ConfigStatusResponse,
@@ -27,8 +28,12 @@ from .schemas import (
     DailyMealsRequest,
     FoodVisionBase64Request,
     PantryRequest,
+    PushSubscribeRequest,
+    PushUnsubscribeRequest,
+    WeeklyReviewRequest,
     WorkoutRequest,
 )
+from .youtube import YouTubeError, YouTubeSearch
 from .security import AuthUser, RateLimiter, authorize_admin, client_key
 from .supabase_service import SupabaseService
 
@@ -193,6 +198,102 @@ def logout(request: Request) -> dict[str, bool]:
     return {"ok": True}
 
 
+# --- Web Push -----------------------------------------------------------------------
+
+push_scheduler = PushScheduler(settings, database)
+
+
+@app.on_event("startup")
+def _start_push_scheduler() -> None:
+    if settings.push_configured and settings.push_scheduler_enabled:
+        push_scheduler.settings = settings
+        push_scheduler.database = database
+        push_scheduler.start()
+
+
+@app.on_event("shutdown")
+def _stop_push_scheduler() -> None:
+    push_scheduler.stop()
+
+
+def _push_user_id(user: AuthUser) -> int:
+    if not user.user_id:
+        raise HTTPException(status_code=403, detail="Notifikasi butuh akun pengguna.")
+    return int(user.user_id)
+
+
+@app.get("/api/v1/push/public-key")
+def push_public_key() -> dict[str, str]:
+    if not settings.push_configured:
+        raise HTTPException(status_code=503, detail="Notifikasi push belum diaktifkan di server.")
+    return {"public_key": settings.vapid_public_key}
+
+
+@app.post("/api/v1/push/subscribe")
+def push_subscribe(
+    body: PushSubscribeRequest, request: Request, user: AuthUser = Depends(current_user)
+) -> dict[str, Any]:
+    """Simpan langganan push perangkat ini beserta daftar pengingat agendanya (dipanggil ulang saat agenda berubah)."""
+    if not settings.push_configured:
+        raise HTTPException(status_code=503, detail="Notifikasi push belum diaktifkan di server.")
+    _limit(request, user, scope="push", per_minute=30)
+    if not body.subscription.endpoint.startswith("https://"):
+        raise HTTPException(status_code=422, detail="Alamat langganan push tidak valid.")
+    reminders = sanitize_reminders(body.reminders)
+    database.save_push_subscription(
+        _push_user_id(user),
+        endpoint=body.subscription.endpoint,
+        p256dh=body.subscription.keys.p256dh,
+        auth=body.subscription.keys.auth,
+        tz_offset_minutes=body.tz_offset_minutes,
+        reminders=reminders,
+    )
+    return {"ok": True, "reminders": len(reminders)}
+
+
+@app.post("/api/v1/push/unsubscribe")
+def push_unsubscribe(body: PushUnsubscribeRequest, user: AuthUser = Depends(current_user)) -> dict[str, bool]:
+    database.delete_push_subscription(body.endpoint, _push_user_id(user))
+    return {"ok": True}
+
+
+@app.post("/api/v1/push/test")
+def push_test(request: Request, user: AuthUser = Depends(current_user)) -> dict[str, Any]:
+    if not settings.push_configured:
+        raise HTTPException(status_code=503, detail="Notifikasi push belum diaktifkan di server.")
+    _limit(request, user, scope="push-test", per_minute=5)
+    sent = 0
+    for sub in database.push_subscriptions(_push_user_id(user)):
+        result = send_push(
+            settings,
+            sub,
+            {"title": "Tes notifikasi", "body": "Notifikasi HabitFit berfungsi di perangkat ini.", "tag": "habitfit-test", "url": "/"},
+        )
+        if result == "gone":
+            database.delete_push_subscription(str(sub["endpoint"]))
+        sent += result == "ok"
+    return {"ok": sent > 0, "sent": sent}
+
+
+# --- Video tutorial YouTube ------------------------------------------------------------
+
+youtube_search = YouTubeSearch()
+
+
+@app.get("/api/v1/youtube/search")
+def search_youtube(q: str, request: Request, user: AuthUser = Depends(current_user)) -> dict[str, Any]:
+    if not settings.youtube_configured:
+        raise HTTPException(status_code=503, detail="Video di dalam aplikasi belum diaktifkan.")
+    query = " ".join(q.split())[:100]
+    if len(query) < 2:
+        raise HTTPException(status_code=422, detail="Kata kunci terlalu pendek.")
+    _limit(request, user, scope="youtube", per_minute=20)
+    try:
+        return {"videos": youtube_search.search(query, settings.youtube_api_key)}
+    except YouTubeError as error:
+        raise HTTPException(status_code=503, detail="Video sedang tidak bisa dimuat.") from error
+
+
 @app.get("/api/v1/auth/me")
 def me(request: Request) -> dict[str, str]:
     token = _bearer_token(request)
@@ -260,6 +361,24 @@ def generate_workout(
     profile = _validated_profile(req.profile)
     try:
         return HabitFitCoordinator().generate_workout(routine=req.routine, profile=profile)
+    except OpenRouterError as error:
+        raise _ai_unavailable(error) from error
+
+
+@app.post("/api/v1/ai/weekly-review")
+def generate_weekly_review(
+    req: WeeklyReviewRequest,
+    request: Request,
+    user: AuthUser = Depends(current_user),
+) -> dict[str, Any]:
+    """Evaluasi mingguan dari Progress AI berdasarkan 7 hari terakhir pengguna."""
+    _limit(request, user, scope="coach", per_minute=settings.rate_limit_ai_per_minute)
+    _require_consent(req.privacy)
+    profile = _validated_profile(req.profile)
+    try:
+        return HabitFitCoordinator().generate_weekly_review(
+            profile=profile, days=req.days, targets=req.targets
+        )
     except OpenRouterError as error:
         raise _ai_unavailable(error) from error
 

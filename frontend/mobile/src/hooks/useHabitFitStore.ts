@@ -5,6 +5,7 @@ import {
   describeApiError,
   generateDailyMeals,
   generatePantryMeals,
+  generateWeeklyReview,
   generateWorkout,
   runMultiAgentConsultation,
 } from "../lib/api";
@@ -35,7 +36,9 @@ import {
   type Session,
 } from "../lib/auth";
 import { prepareImageForUpload } from "../lib/image";
-import { ensurePlanDefaults } from "../lib/schedule";
+import { disablePush } from "../lib/push";
+import { buildWeekDays, localWeeklyReview, weekStats } from "../lib/weekly";
+import { ensurePlanDefaults, personalTimes } from "../lib/schedule";
 import { clearState, loadState, saveState, type PersistedState } from "../lib/storage";
 import type {
   AgentDomain,
@@ -49,6 +52,7 @@ import type {
   MealLog,
   PantryResult,
   UserProfile,
+  WeeklyReview,
   WeeklyRoutine,
   WeightEntry,
   WorkoutPlan,
@@ -104,7 +108,7 @@ function buildLocalDeliberationPreview(profile: UserProfile, note: string): Deli
       ? "tidak ada alergi"
       : `alergi ${profile.foodAllergies.join(", ").toLowerCase()}`;
   const targetKcal = estimateTargetCalories(profile);
-  const workoutHour = profile.busiestTime === "Siang" ? "06.00" : "17.00";
+  const workoutHour = personalTimes(profile).workout;
   return [
     {
       agent: "coordinator",
@@ -200,6 +204,9 @@ export function useHabitFitStore() {
   const [workoutPlans, setWorkoutPlans] = useState<Record<string, WorkoutPlan>>(
     persisted?.workoutPlans ?? {}
   );
+  const [weeklyReview, setWeeklyReview] = useState<WeeklyReview | null>(persisted?.weeklyReview ?? null);
+  const [weeklyReviewStatus, setWeeklyReviewStatus] = useState<"idle" | "loading">("idle");
+  const weeklyReviewLoading = useRef(false);
   const workoutPlansRef = useRef(workoutPlans);
   workoutPlansRef.current = workoutPlans;
   // Permintaan yang sedang berjalan, agar satu sesi/menu tidak diminta dua kali ke AI.
@@ -242,9 +249,11 @@ export function useHabitFitStore() {
       dailyIntake,
       dailyMeals,
       workoutPlans,
+      weeklyReview,
     };
     saveState(snapshot);
   }, [
+    weeklyReview,
     notificationsEnabled,
     dailyIntake,
     dailyMeals,
@@ -371,6 +380,7 @@ export function useHabitFitStore() {
     setDailyMeals(null);
     setDailyMealsStatus("idle");
     setWorkoutPlans({});
+    setWeeklyReview(null);
     inflightWorkouts.current.clear();
     dailyMealsRequest.current = null;
     setDeliberationMessages([]);
@@ -426,6 +436,8 @@ export function useHabitFitStore() {
     const current = session;
     clearSession();
     setSession(null);
+    // Perangkat ini berhenti menerima pengingat akun yang keluar.
+    if (current) await disablePush(current.token);
     if (current) await logoutAccount(current.token);
     // Data kesehatan tetap di perangkat untuk pemilik akun ini. Akun lain akan memulai dari kosong.
   }, [session]);
@@ -435,6 +447,7 @@ export function useHabitFitStore() {
     clearSession();
     setSession(null);
     resetLocalState();
+    if (current) await disablePush(current.token);
     if (current) await logoutAccount(current.token);
   }, [resetLocalState, session]);
 
@@ -614,24 +627,24 @@ export function useHabitFitStore() {
   );
 
   /**
-   * Berat dicatat sekali per hari. Catatan yang sudah disimpan tidak bisa diubah lagi, agar tren
-   * berat tidak bisa diakali dengan mengganti angka. Mengembalikan false bila ditolak.
+   * Simpan berat hari ini. Satu catatan per hari: menyimpan lagi di hari yang sama memperbarui
+   * catatan itu (bisa diubah kapan saja), perubahan dihitung dari catatan hari sebelumnya.
    */
   const addWeightEntry = useCallback(
     (newWeight: number): boolean => {
       const now = new Date();
       const iso = todayISO(now);
-      if (weightHistory.some((w) => w.isoDate === iso)) return false;
-      const base =
-        weightHistory.length > 0 ? weightHistory[weightHistory.length - 1].weightKg : newWeight;
+      const previous = weightHistory.filter((w) => w.isoDate !== iso);
+      const base = previous.length > 0 ? previous[previous.length - 1].weightKg : newWeight;
+      const existing = weightHistory.find((w) => w.isoDate === iso);
       const entry: WeightEntry = {
-        id: newId(),
+        id: existing?.id ?? newId(),
         isoDate: iso,
         dateLabel: dateLabel(now),
         weightKg: newWeight,
         deltaKg: Number((newWeight - base).toFixed(1)),
       };
-      setWeightHistory([...weightHistory, entry]);
+      setWeightHistory([...previous, entry]);
       setProfile((prev) => ({ ...prev, weightKg: newWeight }));
       markActivity();
       return true;
@@ -755,6 +768,66 @@ export function useHabitFitStore() {
     [aiAccessError, consent, expireSession, profile, session, targetCalories, targetProteinG]
   );
 
+  /** Evaluasi 7 hari terakhir dari Progress AI, dibuat paling sering sekali sehari. */
+  const ensureWeeklyReview = useCallback(
+    async (force = false) => {
+      const day = todayISO();
+      if (!force && weeklyReview?.date === day) return;
+      if (weeklyReviewLoading.current) return;
+      const days = buildWeekDays(dailyIntake, weightHistory, activityDates);
+      const fallback = () => localWeeklyReview(weekStats(days, targetCalories), targetCalories, day);
+      if (aiAccessError() || !onboarded || days.every((d) => d.kcal === null && d.weight === null)) {
+        setWeeklyReview(fallback());
+        return;
+      }
+      weeklyReviewLoading.current = true;
+      setWeeklyReviewStatus("loading");
+      try {
+        const result = await generateWeeklyReview({
+          profile,
+          days: days.map((d) => ({ date: d.iso, kcal: d.kcal, protein: d.protein, weight: d.weight, active: d.active })),
+          targetCalories,
+          targetProteinG,
+          token: session?.token,
+          consent,
+        });
+        if (!result.ok && result.kind === "unauthorized") expireSession();
+        const raw = result.ok ? result.data : null;
+        const summary = raw && typeof raw.summary === "string" ? raw.summary.trim() : "";
+        setWeeklyReview(
+          raw && summary
+            ? {
+                date: day,
+                summary,
+                highlights: Array.isArray(raw.highlights)
+                  ? raw.highlights.filter((h): h is string => typeof h === "string" && h.trim() !== "").slice(0, 3)
+                  : [],
+                focus: typeof raw.focus === "string" ? raw.focus.trim() : "",
+                source: "ai",
+              }
+            : fallback()
+        );
+      } finally {
+        weeklyReviewLoading.current = false;
+        setWeeklyReviewStatus("idle");
+      }
+    },
+    [
+      activityDates,
+      aiAccessError,
+      consent,
+      dailyIntake,
+      expireSession,
+      onboarded,
+      profile,
+      session,
+      targetCalories,
+      targetProteinG,
+      weeklyReview,
+      weightHistory,
+    ]
+  );
+
   /** Latihan terpandu selesai: dihitung sebagai aktivitas hari ini. */
   const completeWorkout = useCallback(() => markActivity(), [markActivity]);
 
@@ -817,6 +890,9 @@ export function useHabitFitStore() {
     loadWorkout,
     completeWorkout,
     suggestFromPantry,
+    weeklyReview,
+    weeklyReviewStatus,
+    ensureWeeklyReview,
     notificationsEnabled,
     setNotificationsEnabled,
     resetAllData,

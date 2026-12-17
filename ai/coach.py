@@ -309,6 +309,77 @@ def generate_pantry_meals(
     return result
 
 
+WEEKLY_PROMPT = """Kamu adalah Progress AI di aplikasi HabitFit. Evaluasi 7 hari terakhir
+pengguna dari data asupan, berat, dan hari aktif. Bicara langsung ke pengguna sebagai "kamu",
+hangat dan jujur, tanpa istilah medis dan tanpa menghakimi. Hari tanpa catatan berarti belum
+dicatat, bukan tidak makan. Jangan mengarang angka di luar data.
+
+Kembalikan JSON saja dengan kunci:
+- summary: string (1 kalimat utuh, maksimal 20 kata, inti minggu ini)
+- highlights: string[] (2 sampai 3 frasa singkat maksimal 5 kata, hal yang sudah baik atau perlu dicatat)
+- focus: string (1 kalimat utuh maksimal 15 kata, satu fokus untuk minggu depan)
+"""
+
+
+def _sentence(text: Any, max_chars: int) -> str:
+    cleaned = _clean(text, max_chars).rstrip("…").strip()
+    if cleaned and cleaned[-1] not in ".!?":
+        cleaned += "."
+    return cleaned[:1].upper() + cleaned[1:]
+
+
+def normalize_weekly_review(raw: Any) -> dict[str, Any]:
+    data = raw if isinstance(raw, dict) else {}
+    summary = _sentence(data.get("summary"), 160)
+    if not summary:
+        raise OpenRouterError("Progress AI tidak memberi evaluasi.")
+    return {
+        "summary": summary,
+        "highlights": _clean_list(data.get("highlights"), 3, 40),
+        "focus": _sentence(data.get("focus"), 120),
+    }
+
+
+def generate_weekly_review(
+    call_chat: ChatFn,
+    profile: dict[str, Any],
+    *,
+    days: list[dict[str, Any]],
+    targets: dict[str, Any],
+) -> dict[str, Any]:
+    week = [
+        {
+            "tanggal": str(day.get("date") or "")[:10],
+            "kalori_kkal": day.get("kcal"),
+            "protein_g": day.get("protein"),
+            "berat_kg": day.get("weight"),
+            "aktif": bool(day.get("active")),
+        }
+        for day in days[:7]
+        if isinstance(day, dict)
+    ]
+    context = {
+        "target_kalori_kkal": targets.get("calories_kcal"),
+        "target_protein_g": targets.get("protein_g"),
+        "target_berat_kg": profile.get("target_weight_kg"),
+        "tujuh_hari": week,
+    }
+    message = (
+        f"MINGGU_INI:\n{json.dumps(context, ensure_ascii=False)}\n\n"
+        f"PROFIL:\n{json.dumps(_profile_context(profile), ensure_ascii=False)}"
+    )
+    completion = call_chat(
+        system_prompt=WEEKLY_PROMPT,
+        user_message=message,
+        model_env_key="OPENROUTER_PROGRESS_MODEL",
+        temperature=0.3,
+        response_mime_type="application/json",
+    )
+    result = normalize_weekly_review(_parse_json(completion.content))
+    result["provider_used"] = completion.provider_used
+    return result
+
+
 def generate_daily_meals(
     call_chat: ChatFn,
     profile: dict[str, Any],
