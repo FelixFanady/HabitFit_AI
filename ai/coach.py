@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from .meals import normalize_meal_suggestions
 from .openrouter_client import OpenRouterError
+from .safety import allergen_terms, find_allergen_hits
 
 MAX_EXERCISES = 8
 MAX_DAILY_MEALS = 5
@@ -49,6 +50,24 @@ Kembalikan JSON saja dengan kunci:
 """
 
 MEAL_TYPES = ("Sarapan", "Makan siang", "Makan malam", "Camilan")
+
+PANTRY_PROMPT = """Kamu adalah Nutrition AI di aplikasi HabitFit. Pengguna ingin memasak dari
+bahan yang ada di dapurnya. {source} Usulkan 3 sampai 4 menu Indonesia sederhana yang
+sebagian besar memakai bahan itu, sehat, sesuai target gizi, aman untuk kondisi medis, dan
+TIDAK memakai alergen pengguna sama sekali. Bumbu dasar (garam, gula, minyak, bawang,
+air) boleh dianggap tersedia. Jangan mengarang bahan yang tidak terlihat atau tidak disebut.
+
+Kembalikan JSON saja dengan kunci:
+- ingredients: string[] (bahan yang terdeteksi atau disebut, nama singkat bahasa Indonesia)
+- meals: {{name: string (maksimal 5 kata), calories_kcal: integer, protein_g: number,
+  cook_minutes: integer, uses: string[] (bahan dari dapur yang dipakai),
+  missing: string[] (bahan tambahan yang perlu dibeli, boleh kosong, maksimal 3),
+  youtube_query: string (kata kunci pencarian YouTube untuk resep menu ini, maksimal 6 kata)}}[]
+"""
+PANTRY_FROM_PHOTO = "Kenali dulu bahan makanan yang terlihat di foto dapur atau kulkas ini."
+PANTRY_FROM_TEXT = "Bahan yang dimiliki pengguna ada di pesan."
+MAX_PANTRY_INGREDIENTS = 15
+MAX_PANTRY_MEALS = 4
 
 
 def _clean(text: Any, max_chars: int) -> str:
@@ -159,6 +178,58 @@ def normalize_daily_meals(raw: Any, allergies: Any = None) -> list[dict[str, Any
     return meals
 
 
+def _clean_list(values: Any, limit: int, max_chars: int = 30) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for value in values if isinstance(values, list) else []:
+        text = _clean(value, max_chars).strip(" .,;:-")
+        if not text or text.lower() in seen:
+            continue
+        seen.add(text.lower())
+        result.append(text[0].upper() + text[1:])
+        if len(result) >= limit:
+            break
+    return result
+
+
+def normalize_pantry(raw: Any, allergies: Any = None, typed: list[str] | None = None) -> dict[str, Any]:
+    """Rapikan saran "Siapkan Menu". Menu yang memakai alergen dibuang secara deterministik,
+    bahan dapur yang termasuk alergen ditandai agar pengguna tahu bahan itu tidak dipakai."""
+    data = raw if isinstance(raw, dict) else {}
+    terms = allergen_terms(allergies)
+    ingredients = _clean_list([*(typed or []), *(data.get("ingredients") or [])], MAX_PANTRY_INGREDIENTS)
+    flagged = [item for item in ingredients if terms and find_allergen_hits(item, terms)]
+
+    meals: list[dict[str, Any]] = []
+    for entry in data.get("meals") or []:
+        if not isinstance(entry, dict):
+            continue
+        checked = normalize_meal_suggestions([entry], allergies)
+        if not checked:
+            continue
+        meal = checked[0]
+        uses = _clean_list(entry.get("uses"), 6)
+        missing = _clean_list(entry.get("missing"), 3)
+        if terms and any(find_allergen_hits(item, terms) for item in [*uses, *missing]):
+            continue
+        if any(m["name"].lower() == meal["name"].lower() for m in meals):
+            continue
+        meal.update(
+            {
+                "cook_minutes": _int(entry.get("cook_minutes"), 20, 5, 180),
+                "uses": uses,
+                "missing": missing,
+                "youtube_query": _clean(entry.get("youtube_query"), 60) or f"resep {meal['name']}",
+            }
+        )
+        meals.append(meal)
+        if len(meals) >= MAX_PANTRY_MEALS:
+            break
+    if not meals:
+        raise OpenRouterError("Nutrition AI belum menemukan menu aman dari bahan ini.")
+    return {"ingredients": ingredients, "allergen_warnings": flagged, "meals": meals}
+
+
 def _profile_context(profile: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "age",
@@ -189,6 +260,51 @@ def generate_workout(call_chat: ChatFn, routine: Any, profile: dict[str, Any]) -
         response_mime_type="application/json",
     )
     result = normalize_workout(_parse_json(completion.content), session)
+    result["provider_used"] = completion.provider_used
+    return result
+
+
+def generate_pantry_meals(
+    call_chat: ChatFn,
+    call_vision: ChatFn | None,
+    profile: dict[str, Any],
+    *,
+    ingredients: list[str],
+    targets: dict[str, Any],
+    image_bytes: bytes | None = None,
+    mime_type: str = "image/jpeg",
+) -> dict[str, Any]:
+    """Saran menu dari isi dapur: foto (Vision) dan/atau daftar bahan yang diketik."""
+    typed = _clean_list(ingredients, MAX_PANTRY_INGREDIENTS)
+    context = {
+        "bahan_diketik": typed,
+        "target_kalori_kkal": targets.get("calories_kcal"),
+        "target_protein_g": targets.get("protein_g"),
+    }
+    message = (
+        f"DAPUR:\n{json.dumps(context, ensure_ascii=False)}\n\n"
+        f"PROFIL:\n{json.dumps(_profile_context(profile), ensure_ascii=False)}"
+    )
+    if image_bytes:
+        if call_vision is None:
+            raise OpenRouterError("Analisis foto dapur membutuhkan provider Vision AI.")
+        completion = call_vision(
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+            system_prompt=PANTRY_PROMPT.format(source=PANTRY_FROM_PHOTO),
+            user_prompt=message,
+        )
+    else:
+        if not typed:
+            raise OpenRouterError("Tidak ada bahan untuk diolah.")
+        completion = call_chat(
+            system_prompt=PANTRY_PROMPT.format(source=PANTRY_FROM_TEXT),
+            user_message=message,
+            model_env_key="OPENROUTER_NUTRITION_MODEL",
+            temperature=0.5,
+            response_mime_type="application/json",
+        )
+    result = normalize_pantry(_parse_json(completion.content), profile.get("food_allergies"), typed)
     result["provider_used"] = completion.provider_used
     return result
 

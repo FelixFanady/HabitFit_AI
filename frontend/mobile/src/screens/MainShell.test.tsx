@@ -86,6 +86,7 @@ function makeStore(overrides: Partial<Store> = {}): Store {
     ensureDailyMeals: vi.fn(async () => undefined),
     loadWorkout: vi.fn(),
     completeWorkout: vi.fn(),
+    suggestFromPantry: vi.fn(),
     notificationsEnabled: false,
     setNotificationsEnabled: vi.fn(),
     resetAllData: vi.fn(),

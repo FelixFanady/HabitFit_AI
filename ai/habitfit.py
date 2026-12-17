@@ -324,6 +324,27 @@ Return valid JSON only with these keys:
             self._call_chat, profile, date=date, targets=targets, avoid=avoid
         )
 
+    def generate_pantry_meals(
+        self,
+        *,
+        profile: dict[str, Any],
+        ingredients: list[str],
+        targets: dict[str, Any],
+        image_bytes: bytes | None = None,
+        mime_type: str = "image/jpeg",
+    ) -> dict[str, Any]:
+        """Siapkan Menu: saran masakan dari foto isi dapur atau daftar bahan yang diketik."""
+        vision = self.client.analyze_food_image if isinstance(self.client, LLMGateway) else None
+        return coach.generate_pantry_meals(
+            self._call_chat,
+            vision,
+            profile,
+            ingredients=ingredients,
+            targets=targets,
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+        )
+
     def analyze_food_photo(
         self,
         *,

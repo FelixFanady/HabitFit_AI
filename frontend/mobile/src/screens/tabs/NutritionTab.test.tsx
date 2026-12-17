@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NutritionTab, mealTypeForHour } from "./NutritionTab";
 import { TAB_TOURS } from "../../lib/tours";
-import type { AiPlan, FoodVisionResult, MealSuggestion, UserProfile } from "../../types/habitfit";
+import type { AiPlan, FoodVisionResult, MealSuggestion, PantryResult, UserProfile } from "../../types/habitfit";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,7 +51,13 @@ const onAddMeal = vi.fn();
 const onScanPhoto = vi.fn();
 const onReplan = vi.fn();
 
-function render(props: Partial<{ suggestedMeals: MealSuggestion[]; aiPlan: AiPlan | null }> = {}) {
+function render(
+  props: Partial<{
+    suggestedMeals: MealSuggestion[];
+    aiPlan: AiPlan | null;
+    onSuggestFromPantry: (input: { file?: File | null; ingredients: string[] }) => Promise<PantryResult>;
+  }> = {}
+) {
   act(() =>
     root.render(
       <NutritionTab
@@ -68,6 +74,7 @@ function render(props: Partial<{ suggestedMeals: MealSuggestion[]; aiPlan: AiPla
         onScanPhoto={onScanPhoto}
         onOpenProfile={() => undefined}
         onReplan={onReplan}
+        onSuggestFromPantry={props.onSuggestFromPantry}
       />
     )
   );
@@ -135,6 +142,40 @@ describe("Nutrisi: saran menu dari Nutrition AI", () => {
     for (const step of TAB_TOURS.nutrisi) {
       expect(container.querySelector(`[data-tour="${step.target}"]`), `data-tour=${step.target}`).not.toBeNull();
     }
+  });
+});
+
+describe("Nutrisi: Siapkan Menu dari isi dapur", () => {
+  it("bahan yang diketik dikirim ke AI dan menu bisa dicatat", async () => {
+    const onSuggestFromPantry = vi.fn().mockResolvedValue({
+      ingredients: ["Telur", "Bayam"],
+      allergenWarnings: ["Udang"],
+      meals: [
+        {
+          id: "m1", name: "Omelet bayam", caloriesKcal: 280, proteinG: 18, cookMinutes: 15,
+          uses: ["Telur", "Bayam"], missing: ["Keju"], youtubeQuery: "resep omelet bayam",
+        },
+      ],
+    });
+    render({ onSuggestFromPantry });
+    typeInto('input[aria-label="Bahan yang kamu punya"]', "telur, bayam dan udang");
+    const input = container.querySelector('input[aria-label="Bahan yang kamu punya"]') as HTMLInputElement;
+    await act(async () => {
+      (input.form as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(onSuggestFromPantry).toHaveBeenCalledWith({ ingredients: ["telur", "bayam", "udang"] });
+
+    const sheet = container.querySelector('[role="dialog"][aria-label="Menu dari dapurmu"]')!;
+    expect(sheet.textContent).toContain("Omelet bayam");
+    expect(sheet.textContent).toContain("Perlu beli: Keju");
+    expect(sheet.textContent).toContain("Tidak dipakai karena alergimu: Udang");
+    const video = sheet.querySelector('a[aria-label="Video cara memasak Omelet bayam di YouTube"]') as HTMLAnchorElement;
+    expect(video.href).toContain("youtube.com/results?search_query=resep%20omelet%20bayam");
+
+    click(sheet.querySelector('[aria-label="Catat Omelet bayam"]')!);
+    expect(onAddMeal).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Omelet bayam", caloriesKcal: 280, origin: "suggestion" })
+    );
   });
 });
 

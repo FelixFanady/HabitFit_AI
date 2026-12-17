@@ -26,6 +26,7 @@ from .schemas import (
     Credentials,
     DailyMealsRequest,
     FoodVisionBase64Request,
+    PantryRequest,
     WorkoutRequest,
 )
 from .security import AuthUser, RateLimiter, authorize_admin, client_key
@@ -308,6 +309,53 @@ def _log_vision(result: dict[str, Any], background: BackgroundTasks) -> None:
     RECENT_PROVIDER_LOGS.appendleft(log_entry)
     if supabase_service.enabled:
         background.add_task(supabase_service.insert_rows, "ai_provider_logs", [log_entry])
+
+
+def _decode_image_b64(image_base64: str, mime_type: str) -> tuple[bytes, str]:
+    raw_b64 = image_base64.split(",", 1)[-1].strip()
+    # Tolak sebelum decode: 4 karakter base64 menjadi 3 byte.
+    if len(raw_b64) > (settings.max_image_bytes * 4) // 3 + 8:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Ukuran foto melebihi batas {settings.max_image_bytes // (1024 * 1024)} MB.",
+        )
+    try:
+        image_bytes = base64.b64decode(raw_b64, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise HTTPException(status_code=422, detail="Base64 gambar tidak valid.") from error
+    return image_bytes, _validate_image(image_bytes, mime_type)
+
+
+@app.post("/api/v1/ai/pantry-meals")
+def generate_pantry_meals(
+    req: PantryRequest,
+    request: Request,
+    user: AuthUser = Depends(current_user),
+) -> dict[str, Any]:
+    """Siapkan Menu: saran masakan dari foto isi dapur atau bahan yang diketik pengguna."""
+    has_image = bool(req.image_base64)
+    if not has_image and not any(item.strip() for item in req.ingredients):
+        raise HTTPException(status_code=422, detail="Foto dapur atau isi minimal satu bahan.")
+    scope = "vision" if has_image else "coach"
+    per_minute = settings.rate_limit_vision_per_minute if has_image else settings.rate_limit_ai_per_minute
+    _limit(request, user, scope=scope, per_minute=per_minute)
+    _require_consent(req.privacy)
+    profile = _validated_profile(req.profile)
+    image_bytes, mime_type = (
+        _decode_image_b64(req.image_base64 or "", req.mime_type) if has_image else (None, "image/jpeg")
+    )
+    try:
+        result = HabitFitCoordinator().generate_pantry_meals(
+            profile=profile,
+            ingredients=[item[:40] for item in req.ingredients],
+            targets=req.targets,
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+        )
+    except OpenRouterError as error:
+        raise _ai_unavailable(error) from error
+    # Foto dapur tidak disimpan: hanya dianalisis lalu dibuang.
+    return result
 
 
 @app.post("/api/v1/ai/food-vision")

@@ -69,6 +69,47 @@ def test_daily_meals_drop_allergens_and_keep_recipe_query():
     assert meals[1]["youtube_query"] == "resep Sup ayam"
 
 
+def test_pantry_drops_meals_using_allergens_and_flags_pantry_items():
+    raw = {
+        "ingredients": ["telur", "udang", "bayam"],
+        "meals": [
+            {"name": "Tumis udang bayam", "calories_kcal": 300, "protein_g": 25, "uses": ["Udang", "Bayam"]},
+            {"name": "Omelet bayam", "calories_kcal": 280, "protein_g": 18, "uses": ["telur", "bayam"],
+             "missing": ["keju"], "cook_minutes": 999},
+            {"name": "Nasi goreng", "calories_kcal": 450, "protein_g": 12, "uses": ["telur"],
+             "missing": ["Saus tiram udang"]},
+        ],
+    }
+    result = coach.normalize_pantry(raw, ["udang"], typed=["Telur"])
+    assert result["ingredients"] == ["Telur", "Udang", "Bayam"]
+    assert result["allergen_warnings"] == ["Udang"]
+    assert [m["name"] for m in result["meals"]] == ["Omelet bayam"]
+    meal = result["meals"][0]
+    assert meal["missing"] == ["Keju"]
+    assert meal["cook_minutes"] == 180
+    assert meal["youtube_query"] == "resep Omelet bayam"
+
+
+def test_pantry_text_uses_chat_and_photo_uses_vision():
+    content = '{"meals": [{"name": "Sup tahu", "calories_kcal": 250, "protein_g": 15}]}'
+    calls: list[str] = []
+
+    def chat(**_kwargs):
+        calls.append("chat")
+        return SimpleNamespace(content=content, provider_used="gemini")
+
+    def vision(**kwargs):
+        calls.append("vision")
+        assert kwargs["image_bytes"] == b"img"
+        return SimpleNamespace(content=content, provider_used="gemini")
+
+    coach.generate_pantry_meals(chat, vision, {}, ingredients=["tahu"], targets={})
+    coach.generate_pantry_meals(chat, vision, {}, ingredients=[], targets={}, image_bytes=b"img")
+    assert calls == ["chat", "vision"]
+    with pytest.raises(OpenRouterError):
+        coach.generate_pantry_meals(chat, vision, {}, ingredients=["  "], targets={})
+
+
 def test_invalid_json_is_an_ai_error():
     with pytest.raises(OpenRouterError):
         coach.generate_daily_meals(_chat("bukan json"), {}, date="2026-12-15", targets={}, avoid=[])

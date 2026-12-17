@@ -174,6 +174,32 @@ export function generateDailyMeals(params: {
   );
 }
 
+/** Siapkan Menu: saran masakan dari foto isi dapur dan/atau bahan yang diketik. */
+export function generatePantryMeals(params: {
+  profile: UserProfile;
+  ingredients: string[];
+  targetCalories: number;
+  targetProteinG: number;
+  imageBase64?: string;
+  mimeType?: string;
+  token?: string | null;
+  consent: boolean;
+}): Promise<ApiResult<Record<string, unknown>>> {
+  const payload = buildBackendPayload(params.profile, params.consent);
+  return postJson(
+    "/api/v1/ai/pantry-meals",
+    {
+      profile: payload.profile,
+      privacy: payload.privacy,
+      ingredients: params.ingredients.slice(0, 30),
+      targets: { calories_kcal: params.targetCalories, protein_g: params.targetProteinG },
+      image_base64: params.imageBase64,
+      mime_type: params.mimeType ?? "image/jpeg",
+    },
+    { token: params.token, timeoutMs: params.imageBase64 ? VISION_TIMEOUT_MS : COACH_TIMEOUT_MS }
+  );
+}
+
 export function analyzeFoodPhotoBase64(params: {
   imageBase64: string;
   mimeType: string;

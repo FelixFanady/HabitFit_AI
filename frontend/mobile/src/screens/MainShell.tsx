@@ -126,6 +126,7 @@ export function MainShell({
             dailyMealsFresh={store.dailyMealsFresh}
             dailyMealsStatus={store.dailyMealsStatus}
             onEnsureDailyMeals={(force) => void store.ensureDailyMeals(force)}
+            onSuggestFromPantry={store.suggestFromPantry}
           />
         )}
 

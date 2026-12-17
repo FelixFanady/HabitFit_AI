@@ -24,6 +24,12 @@ export const TAB_TOURS: Record<MainTab, TourStep[]> = {
       body: "Semua makananmu hari ini. Ada tanda bila makanan kurang aman untukmu.",
     },
     {
+      target: "nutri-pantry",
+      pose: "analyzing_data",
+      title: "Siapkan Menu",
+      body: "Foto isi dapurmu atau ketik bahannya, lalu AI menyarankan menu yang bisa dimasak.",
+    },
+    {
       target: "nutri-suggest",
       pose: "cheering_megaphone",
       title: "Saran Nutrition AI",

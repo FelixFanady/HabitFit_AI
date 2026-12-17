@@ -3,6 +3,8 @@ import type {
   DailyIntake,
   MealSuggestion,
   MealType,
+  PantryMeal,
+  PantryResult,
   WeeklyRoutine,
   WorkoutExercise,
   WorkoutPlan,
@@ -87,6 +89,58 @@ export function parseDailyMeals(raw: Record<string, unknown>): MealSuggestion[] 
     });
   }
   return meals.slice(0, 5);
+}
+
+function textList(value: unknown, limit: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    const t = text(item);
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    result.push(t);
+    if (result.length >= limit) break;
+  }
+  return result;
+}
+
+/** Pisahkan bahan yang diketik: "telur, tahu dan bayam" menjadi tiga bahan. */
+export function splitIngredients(input: string): string[] {
+  return textList(
+    input.split(/[,;\n]|\s+dan\s+/i).map((s) => s.trim()),
+    30
+  );
+}
+
+/** Petakan respons /ai/pantry-meals. Null bila tidak ada menu. */
+export function parsePantry(raw: Record<string, unknown>): PantryResult | null {
+  const list = Array.isArray(raw.meals) ? raw.meals : [];
+  const meals: PantryMeal[] = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Record<string, unknown>;
+    const name = text(item.name);
+    const kcal = Number(item.calories_kcal);
+    if (!name || !Number.isFinite(kcal) || kcal <= 0) continue;
+    const protein = Number(item.protein_g);
+    meals.push({
+      id: newId(),
+      name,
+      caloriesKcal: Math.round(kcal),
+      proteinG: Number.isFinite(protein) && protein > 0 ? Math.round(protein * 10) / 10 : 0,
+      cookMinutes: num(item.cook_minutes, 20, 5, 180),
+      uses: textList(item.uses, 6),
+      missing: textList(item.missing, 3),
+      youtubeQuery: text(item.youtube_query) || `resep ${name}`,
+    });
+  }
+  if (meals.length === 0) return null;
+  return {
+    ingredients: textList(raw.ingredients, 15),
+    allergenWarnings: textList(raw.allergen_warnings, 15),
+    meals: meals.slice(0, 4),
+  };
 }
 
 export interface TimerStep {

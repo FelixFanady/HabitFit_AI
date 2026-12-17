@@ -93,6 +93,28 @@ export interface DailyIntake {
   protein: number;
 }
 
+/** Menu dari fitur Siapkan Menu: dimasak dari bahan yang ada di dapur pengguna. */
+export interface PantryMeal {
+  id: string;
+  name: string;
+  caloriesKcal: number;
+  proteinG: number;
+  cookMinutes: number;
+  /** Bahan dari dapur yang dipakai. */
+  uses: string[];
+  /** Bahan tambahan yang perlu dibeli. */
+  missing: string[];
+  youtubeQuery: string;
+}
+
+export interface PantryResult {
+  /** Bahan yang terdeteksi dari foto atau diketik pengguna. */
+  ingredients: string[];
+  /** Bahan dapur yang termasuk alergen pengguna dan tidak dipakai. */
+  allergenWarnings: string[];
+  meals: PantryMeal[];
+}
+
 /** Satu gerakan dalam sesi latihan terpandu dari Fitness AI. */
 export interface WorkoutExercise {
   name: string;

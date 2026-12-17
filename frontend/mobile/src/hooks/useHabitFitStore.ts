@@ -4,10 +4,11 @@ import {
   computeBmi,
   describeApiError,
   generateDailyMeals,
+  generatePantryMeals,
   generateWorkout,
   runMultiAgentConsultation,
 } from "../lib/api";
-import { parseDailyMeals, parseWorkout, recordIntake, workoutKey } from "../lib/coach";
+import { parseDailyMeals, parsePantry, parseWorkout, recordIntake, workoutKey } from "../lib/coach";
 import {
   buildAgendaFromPlan,
   buildLocalPlan,
@@ -46,6 +47,7 @@ import type {
   FoodVisionResult,
   MainTab,
   MealLog,
+  PantryResult,
   UserProfile,
   WeeklyRoutine,
   WeightEntry,
@@ -726,6 +728,33 @@ export function useHabitFitStore() {
     ]
   );
 
+  /** Siapkan Menu: saran masakan dari foto isi dapur dan/atau bahan yang diketik. */
+  const suggestFromPantry = useCallback(
+    async (input: { file?: File | null; ingredients: string[] }): Promise<PantryResult> => {
+      const blocked = aiAccessError();
+      if (blocked) throw new Error(blocked);
+      const image = input.file ? await prepareImageForUpload(input.file) : null;
+      const result = await generatePantryMeals({
+        profile,
+        ingredients: input.ingredients,
+        targetCalories,
+        targetProteinG,
+        imageBase64: image?.dataUrl,
+        mimeType: image?.mimeType,
+        token: session?.token,
+        consent,
+      });
+      if (!result.ok) {
+        if (result.kind === "unauthorized") expireSession();
+        throw new Error(`${describeApiError(result.kind)}.`);
+      }
+      const parsed = parsePantry(result.data);
+      if (!parsed) throw new Error("Belum ada menu aman dari bahan ini. Coba tambah bahan lain.");
+      return parsed;
+    },
+    [aiAccessError, consent, expireSession, profile, session, targetCalories, targetProteinG]
+  );
+
   /** Latihan terpandu selesai: dihitung sebagai aktivitas hari ini. */
   const completeWorkout = useCallback(() => markActivity(), [markActivity]);
 
@@ -787,6 +816,7 @@ export function useHabitFitStore() {
     ensureDailyMeals,
     loadWorkout,
     completeWorkout,
+    suggestFromPantry,
     notificationsEnabled,
     setNotificationsEnabled,
     resetAllData,

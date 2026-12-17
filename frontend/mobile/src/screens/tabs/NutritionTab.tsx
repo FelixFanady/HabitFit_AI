@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ChefHat,
   Image as ImageIcon,
   Leaf,
   Loader2,
@@ -16,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { ShibaMascot } from "../../components/ShibaMascot";
-import { youtubeSearchUrl } from "../../lib/coach";
+import { splitIngredients, youtubeSearchUrl } from "../../lib/coach";
 import { CalorieRingSvg, FlatCard, IconDot, MedicalDisclaimer, SectionTitle } from "../../components/ui";
 import type {
   AiPlan,
@@ -24,6 +25,7 @@ import type {
   MealLog,
   MealSuggestion,
   MealType,
+  PantryResult,
   UserProfile,
 } from "../../types/habitfit";
 
@@ -67,7 +69,10 @@ export function NutritionTab({
   dailyMealsFresh = false,
   dailyMealsStatus = "idle",
   onEnsureDailyMeals,
+  onSuggestFromPantry,
 }: {
+  /** Siapkan Menu: saran masakan dari foto isi dapur atau bahan yang diketik. */
+  onSuggestFromPantry?: (input: PantryInput) => Promise<PantryResult>;
   /** Saran menu sudah menu harian dari Nutrition AI untuk hari ini. */
   dailyMealsFresh?: boolean;
   dailyMealsStatus?: "idle" | "loading" | "error";
@@ -354,6 +359,9 @@ export function NutritionTab({
         </div>
       </section>
 
+      {/* Siapkan menu dari isi dapur */}
+      <PantryPlanner onSuggest={onSuggestFromPantry} onAddMeal={onAddMeal} />
+
       {/* Disarankan Nutrition AI */}
       <section data-tour="nutri-suggest" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
@@ -500,6 +508,316 @@ export function NutritionTab({
         </Sheet>
       )}
     </div>
+  );
+}
+
+type PantryInput = { file?: File | null; ingredients: string[] };
+
+/**
+ * Siapkan Menu: pengguna memfoto isi dapur/kulkas atau mengetik bahan, lalu Nutrition AI
+ * menyarankan menu yang bisa dimasak dari bahan itu (aman untuk alergi dan kondisinya).
+ */
+function PantryPlanner({
+  onSuggest,
+  onAddMeal,
+}: {
+  onSuggest?: (input: PantryInput) => Promise<PantryResult>;
+  onAddMeal: (meal: MealInput) => void;
+}) {
+  const cameraRef = useRef<HTMLInputElement | null>(null);
+  const galleryRef = useRef<HTMLInputElement | null>(null);
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<PantryResult | null>(null);
+  const [ingredients, setIngredients] = useState<string[]>([]);
+  const [extra, setExtra] = useState("");
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [logged, setLogged] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    return () => {
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+    };
+  }, [photoUrl]);
+
+  const run = async (input: PantryInput) => {
+    if (!onSuggest) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const next = await onSuggest(input);
+      setResult(next);
+      setIngredients(next.ingredients.length > 0 ? next.ingredients : input.ingredients);
+      setLogged(new Set());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Menu belum bisa disarankan.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("File harus berupa gambar.");
+      return;
+    }
+    setPhotoUrl(URL.createObjectURL(file));
+    void run({ file, ingredients: splitIngredients(text) });
+  };
+
+  const typed = splitIngredients(text);
+  const close = () => {
+    setResult(null);
+    setPhotoUrl(null);
+  };
+  const addExtra = () => {
+    const more = splitIngredients(extra);
+    if (more.length === 0) return;
+    setIngredients((prev) => [...prev, ...more.filter((m) => !prev.some((p) => p.toLowerCase() === m.toLowerCase()))]);
+    setExtra("");
+  };
+
+  return (
+    <section aria-label="Siapkan menu" data-tour="nutri-pantry" className="rounded-[26px] bg-surface p-5 shadow-card">
+      {loading && !result ? (
+        <div role="status" aria-live="polite" className="flex items-center gap-4">
+          {photoUrl ? (
+            <img src={photoUrl} alt="Foto isi dapur" className="h-20 w-20 shrink-0 rounded-2xl object-cover" />
+          ) : (
+            <ShibaMascot pose="analyzing_data" size={80} className="shrink-0" />
+          )}
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+              <Loader2 className="h-4 w-4 animate-spin text-brand-orange" aria-hidden />
+              Melihat isi dapurmu
+            </p>
+            <p className="mt-1 text-[13px] text-muted">Nutrition AI mencari menu yang aman untukmu...</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-start gap-3">
+            <IconDot className="h-11 w-11 bg-brand-greenTint text-brand-green">
+              <ChefHat className="h-5 w-5" />
+            </IconDot>
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-semibold text-ink">Siapkan Menu</h2>
+              <p className="mt-0.5 text-[13px] leading-snug text-muted">
+                Foto isi dapur atau kulkasmu, atau ketik bahannya. AI menyarankan menu yang bisa dimasak.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={!onSuggest}
+              onClick={() => cameraRef.current?.click()}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-brand-green text-[14px] font-semibold text-white active:opacity-90 disabled:opacity-50"
+            >
+              <Camera className="h-4 w-4" aria-hidden />
+              Foto dapur
+            </button>
+            <button
+              type="button"
+              disabled={!onSuggest}
+              onClick={() => galleryRef.current?.click()}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-[14px] font-semibold text-ink active:bg-border disabled:opacity-50"
+            >
+              <ImageIcon className="h-4 w-4" aria-hidden />
+              Galeri
+            </button>
+          </div>
+          <form
+            className="mt-3 flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (typed.length > 0) {
+                setPhotoUrl(null);
+                void run({ ingredients: typed });
+              }
+            }}
+          >
+            <input
+              type="text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={300}
+              autoComplete="off"
+              aria-label="Bahan yang kamu punya"
+              placeholder="Atau ketik: telur, tahu, bayam"
+              className="h-12 min-w-0 flex-1 rounded-full bg-canvas px-4 text-sm text-ink outline-none ring-1 ring-transparent focus:ring-brand-green"
+            />
+            <button
+              type="submit"
+              disabled={!onSuggest || typed.length === 0}
+              className="h-12 shrink-0 rounded-full bg-ink px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+            >
+              Cari menu
+            </button>
+          </form>
+        </>
+      )}
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        aria-label="Foto isi dapur"
+        onChange={handleFile}
+      />
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        aria-label="Pilih foto isi dapur dari galeri"
+        onChange={handleFile}
+      />
+      {error && (
+        <p role="alert" className="mt-3 rounded-2xl bg-brand-redTint px-4 py-3 text-[13px] text-brand-red">
+          {error}
+        </p>
+      )}
+
+      {result && (
+        <Sheet title="Menu dari dapurmu" onClose={close}>
+          <div className="flex items-start gap-3">
+            {photoUrl && (
+              <img src={photoUrl} alt="Foto isi dapur" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-ink">Bahan di dapurmu</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {ingredients.map((item) => (
+                  <span
+                    key={item}
+                    className="inline-flex items-center gap-1 rounded-full bg-brand-greenTint py-1 pl-2.5 pr-1 text-[12px] font-medium text-brand-green"
+                  >
+                    {item}
+                    <button
+                      type="button"
+                      aria-label={`Hapus ${item}`}
+                      onClick={() => setIngredients((prev) => prev.filter((p) => p !== item))}
+                      className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-brand-green/15"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <input
+              type="text"
+              value={extra}
+              onChange={(e) => setExtra(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addExtra();
+                }
+              }}
+              aria-label="Tambah bahan"
+              placeholder="Tambah bahan lain"
+              className="h-11 min-w-0 flex-1 rounded-full bg-canvas px-4 text-sm text-ink outline-none ring-1 ring-transparent focus:ring-brand-green"
+            />
+            <button
+              type="button"
+              disabled={loading || ingredients.length + splitIngredients(extra).length === 0}
+              onClick={() => {
+                const all = [...ingredients, ...splitIngredients(extra)];
+                setExtra("");
+                setPhotoUrl(null);
+                void run({ ingredients: all });
+              }}
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden />
+              Cari ulang
+            </button>
+          </div>
+          {result.allergenWarnings.length > 0 && (
+            <p className="mt-3 flex items-start gap-2 rounded-2xl bg-brand-redTint px-3 py-2.5 text-[12px] leading-snug text-brand-red">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              Tidak dipakai karena alergimu: {result.allergenWarnings.join(", ")}.
+            </p>
+          )}
+
+          <ul className="mt-4 flex flex-col gap-2.5">
+            {result.meals.map((meal) => {
+              const done = logged.has(meal.id);
+              return (
+                <li key={meal.id} className="rounded-[22px] bg-canvas p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-semibold leading-snug text-ink">{meal.name}</p>
+                      <p className="mt-0.5 text-[12px] text-muted">
+                        {meal.cookMinutes} mnt · {meal.caloriesKcal} kkal · P {Math.round(meal.proteinG)} g
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={done}
+                      aria-label={done ? `${meal.name} sudah dicatat` : `Catat ${meal.name}`}
+                      onClick={() => {
+                        onAddMeal({
+                          name: meal.name,
+                          caloriesKcal: meal.caloriesKcal,
+                          proteinG: meal.proteinG,
+                          safetyStatus: "safe",
+                          mealType: mealTypeForHour(new Date().getHours()),
+                          origin: "suggestion",
+                        });
+                        setLogged((prev) => new Set(prev).add(meal.id));
+                      }}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-orange text-white active:bg-brand-orangeDark disabled:bg-brand-green"
+                    >
+                      {done ? <CheckCircle2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {meal.uses.length > 0 && (
+                    <p className="mt-2 text-[12px] leading-snug text-ink">
+                      <span className="font-semibold text-brand-green">Pakai: </span>
+                      {meal.uses.join(", ")}
+                    </p>
+                  )}
+                  {meal.missing.length > 0 && (
+                    <p className="mt-0.5 text-[12px] leading-snug text-ink">
+                      <span className="font-semibold text-brand-orangeDark">Perlu beli: </span>
+                      {meal.missing.join(", ")}
+                    </p>
+                  )}
+                  <a
+                    href={youtubeSearchUrl(meal.youtubeQuery)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Video cara memasak ${meal.name} di YouTube`}
+                    className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full bg-brand-redTint text-[12px] font-semibold text-brand-red active:bg-brand-red/20"
+                  >
+                    <PlayCircle className="h-4 w-4" aria-hidden />
+                    Cara masak
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          {error && (
+            <p role="alert" className="mt-3 text-[12px] text-brand-red">
+              {error}
+            </p>
+          )}
+          <p className="mt-3 text-[11px] leading-snug text-muted">
+            Gizi adalah perkiraan AI. Periksa kembali bahan bila kamu punya alergi.
+          </p>
+        </Sheet>
+      )}
+    </section>
   );
 }
 

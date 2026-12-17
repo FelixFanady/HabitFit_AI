@@ -113,6 +113,6 @@ describe("HomeTour", () => {
     );
     expect(container.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("Tur Nutrisi");
     expect(title()).toBe("Target harian");
-    expect(container.textContent).toContain("1 dari 4");
+    expect(container.textContent).toContain(`1 dari ${TAB_TOURS.nutrisi.length}`);
   });
 });

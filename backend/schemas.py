@@ -33,6 +33,15 @@ class DailyMealsRequest(BaseModel):
     avoid: list[str] = Field(default_factory=list, max_length=10)
 
 
+class PantryRequest(BaseModel):
+    profile: dict[str, Any]
+    privacy: dict[str, Any] = Field(default_factory=dict)
+    ingredients: list[str] = Field(default_factory=list, max_length=30)
+    targets: dict[str, Any] = Field(default_factory=dict)
+    image_base64: str | None = None
+    mime_type: str = "image/jpeg"
+
+
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
