@@ -1,0 +1,45 @@
+# HabitFit di VM:  docker compose up -d --build
+# Isi .env di root repo (salin dari laptop), termasuk HABITFIT_DOMAIN dan BACKEND_CORS_ORIGINS.
+name: habitfit
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    environment:
+      HABITFIT_DB_PATH: /app/data/habitfit.db
+    volumes:
+      - habitfit-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  web:
+    build:
+      context: frontend/mobile
+    ports:
+      # 80 untuk tantangan sertifikat Let's Encrypt dan pengalihan ke https.
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      HABITFIT_DOMAIN: ${HABITFIT_DOMAIN:?Isi HABITFIT_DOMAIN di .env, mis. 70-153-139-72.sslip.io}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  habitfit-data:
+  caddy-data:
+  caddy-config:

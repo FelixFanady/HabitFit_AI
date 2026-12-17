@@ -1,0 +1,15 @@
+# Konteks build backend (root repo). Rahasia dan data tidak boleh masuk image.
+.env
+.env.*
+!.env.example
+.git
+.venv
+venv
+data
+**/__pycache__
+**/*.pyc
+.pytest_cache
+frontend
+Shiba
+scripts
+*.docx
