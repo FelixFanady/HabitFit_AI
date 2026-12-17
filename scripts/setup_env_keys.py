@@ -1,8 +1,8 @@
-"""Lengkapi .env untuk fitur push dan YouTube tanpa menimpa nilai yang sudah ada.
+"""Isi kunci VAPID (notifikasi push) di .env tanpa menimpa nilai yang sudah terisi.
 
 Jalankan:  py -3 scripts/setup_env_keys.py
-- Membuat pasangan kunci VAPID baru bila VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY belum ada.
-- Menambahkan baris kosong untuk YOUTUBE_API_KEY agar tinggal diisi.
+- Baris VAPID_PUBLIC_KEY= / VAPID_PRIVATE_KEY= yang kosong diisi pasangan kunci baru.
+- Bila barisnya belum ada, ditambahkan di akhir file.
 Kunci privat tidak pernah dicetak ke layar.
 """
 
@@ -12,15 +12,18 @@ from pathlib import Path
 import sys
 
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
+VAPID_KEYS = ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY")
 
 
-def existing_keys(text: str) -> set[str]:
-    keys = set()
-    for line in text.splitlines():
+def parse(lines: list[str]) -> dict[str, tuple[int, str]]:
+    """Nama kunci -> (nomor baris, nilai) untuk baris KEY=VALUE."""
+    found: dict[str, tuple[int, str]] = {}
+    for index, line in enumerate(lines):
         stripped = line.strip()
         if stripped and not stripped.startswith("#") and "=" in stripped:
-            keys.add(stripped.split("=", 1)[0].strip())
-    return keys
+            key, value = stripped.split("=", 1)
+            found.setdefault(key.strip(), (index, value.strip()))
+    return found
 
 
 def vapid_pair() -> tuple[str, str]:
@@ -39,34 +42,27 @@ def vapid_pair() -> tuple[str, str]:
 
 def main() -> int:
     if not ENV_PATH.exists():
-        print(f".env tidak ditemukan di {ENV_PATH}")
+        print(f".env tidak ditemukan di {ENV_PATH}. Salin dulu .env.example menjadi .env.")
         return 1
-    text = ENV_PATH.read_text(encoding="utf-8")
-    keys = existing_keys(text)
-    blocks: list[str] = []
-
-    if not {"VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"} & keys:
-        try:
-            public, private = vapid_pair()
-        except ImportError:
-            print("Paket 'cryptography' belum ada. Jalankan: py -3 -m pip install -r backend/requirements.txt")
-            return 1
-        blocks.append(
-            "# Notifikasi push (Web Push / VAPID). Jangan diganti setelah produksi berjalan.\n"
-            f"VAPID_PUBLIC_KEY={public}\nVAPID_PRIVATE_KEY={private}\n"
-            "VAPID_SUBJECT=mailto:admin@habitfit.app"
-        )
-        print(f"VAPID dibuat. Kunci publik: {public[:12]}... (kunci privat tidak ditampilkan)")
-    else:
-        print("VAPID sudah ada, tidak diubah.")
-
-    if "YOUTUBE_API_KEY" not in keys:
-        blocks.append("# YouTube Data API v3: tempel API key di sini.\nYOUTUBE_API_KEY=")
-        print("Baris YOUTUBE_API_KEY= ditambahkan, tinggal diisi.")
-
-    if blocks:
-        separator = "" if text.endswith("\n") else "\n"
-        ENV_PATH.write_text(text + separator + "\n" + "\n\n".join(blocks) + "\n", encoding="utf-8")
+    lines = ENV_PATH.read_text(encoding="utf-8").splitlines()
+    found = parse(lines)
+    if all(found.get(key, (0, ""))[1] for key in VAPID_KEYS):
+        print("VAPID sudah terisi, tidak diubah.")
+        return 0
+    try:
+        public, private = vapid_pair()
+    except ImportError:
+        print("Paket 'cryptography' belum ada. Jalankan: py -3 -m pip install -r backend/requirements.txt")
+        return 1
+    for key, value in zip(VAPID_KEYS, (public, private)):
+        if key in found:
+            lines[found[key][0]] = f"{key}={value}"
+        else:
+            lines.append(f"{key}={value}")
+    if "VAPID_SUBJECT" not in found:
+        lines.append("VAPID_SUBJECT=mailto:admin@example.com")
+    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"VAPID dibuat. Kunci publik: {public[:12]}... (kunci privat tidak ditampilkan)")
     return 0
 
 

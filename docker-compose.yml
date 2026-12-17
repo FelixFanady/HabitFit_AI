@@ -8,6 +8,8 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     env_file: .env
+    # DNS publik: resolver lokal VM (127.0.0.53) tidak bisa dijangkau dari dalam kontainer.
+    dns: [1.1.1.1, 8.8.8.8]
     environment:
       HABITFIT_DB_PATH: /app/data/habitfit.db
     volumes:
@@ -28,6 +30,7 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    dns: [1.1.1.1, 8.8.8.8]
     environment:
       HABITFIT_DOMAIN: ${HABITFIT_DOMAIN:?Isi HABITFIT_DOMAIN di .env, mis. 70-153-139-72.sslip.io}
     volumes:
