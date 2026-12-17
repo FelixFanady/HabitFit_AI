@@ -35,3 +35,24 @@
 		file_server
 	}
 }
+
+# Dashboard admin di subdomain sendiri, agar rute /api milik Next.js tidak bentrok dengan backend.
+{$HABITFIT_ADMIN_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	reverse_proxy admin:3000 {
+		transport http {
+			# Tombol uji konsultasi di dashboard memanggil lima AI.
+			read_timeout 150s
+		}
+	}
+}
