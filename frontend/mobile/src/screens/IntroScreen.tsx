@@ -23,7 +23,7 @@ export const INTRO_SLIDES: IntroSlide[] = [
   {
     pose: "thoughtful_protection",
     title: "Keamananmu nomor satu",
-    body: "Medical AI memeriksa lebih dulu setiap saran. Data kesehatanmu tersimpan di perangkat, dan izin bisa dicabut kapan saja.",
+    body: "Medical AI memeriksa lebih dulu setiap saran. Data kesehatanmu tersimpan di akunmu, dan izin bisa dicabut kapan saja.",
   },
   {
     pose: "analyzing_data",

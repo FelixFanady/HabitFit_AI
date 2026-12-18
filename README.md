@@ -10,10 +10,10 @@ Klien pengguna adalah **Progressive Web App** (React + Vite). Tidak membutuhkan 
 | Folder | Isi |
 |---|---|
 | `ai/` | Lapisan Multi-Agent System: `habitfit.py` (Central Coordinator), 5 subagent di `subagents/`, `gemini_client.py` (Gemini, primer), `openrouter_client.py` (fallback), `llm_gateway.py` (failover otomatis), `safety.py` (penjaga keamanan deterministik) |
-| `backend/` | REST API FastAPI: deliberasi 5 agen, Food Vision AI, akun email + kata sandi (SQLite), rate limit, telemetri admin |
-| `frontend/mobile/` | PWA React + Vite + Tailwind: alur onboarding, deliberasi agen, 5 tab utama, Food Vision. Daftar/Masuk dengan email + kata sandi, data kesehatan tersimpan di perangkat |
+| `backend/` | REST API FastAPI: deliberasi 5 agen, Food Vision AI, akun email + kata sandi dan data pengguna di Supabase (SQLite hanya cadangan saat Supabase belum diisi), rate limit, telemetri admin |
+| `frontend/mobile/` | PWA React + Vite + Tailwind: alur onboarding, deliberasi agen, 5 tab utama, Food Vision. Daftar/Masuk dengan email + kata sandi, data kesehatan disinkronkan ke server dan di-cache di perangkat |
 | `frontend/admin/` | Admin Console Next.js (halaman login + sesi cookie, proxy sisi server ke backend) |
-| `supabase/` | **Opsional, tidak dipakai aplikasi saat ini.** Skema PostgreSQL + RLS (`001`), perbaikan keamanan (`002`), seed katalog menu |
+| `supabase/` | Skema PostgreSQL: dasar (`001`), perbaikan keamanan (`002`), akun dan data pengguna (`003`), seed katalog menu |
 | `Shiba/` | Aset ilustrasi maskot (belum dipakai di kode) |
 
 ## Cara kerja AI
@@ -41,27 +41,42 @@ Salin `.env.example` menjadi `.env` di root proyek lalu isi:
 GEMINI_API_KEY=...
 OPENROUTER_API_KEY=...
 HABITFIT_ADMIN_SECRET=<nilai acak minimal 16 karakter>
-# Opsional: telemetri pemanggilan AI ke Supabase (butuh service-role key). Boleh dikosongkan.
-# SUPABASE_URL=...
-# SUPABASE_SERVICE_ROLE_KEY=...
+# Akun dan data pengguna disimpan di Supabase (lihat bagian 2).
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<secret key / service_role>
 ```
 
 - Selama `HABITFIT_ADMIN_SECRET` masih nilai default atau kosong, endpoint admin **nonaktif**.
 - **Akun sederhana:** `POST /api/v1/auth/register`, `/login`, `/logout`, `GET /auth/me`. Email dan
-  hash kata sandi (scrypt + salt acak, bukan teks asli) disimpan di SQLite
-  `data/habitfit.db` (ubah lewat `HABITFIT_DB_PATH`). Sesi memakai token acak berlaku 30 hari, yang
-  tersimpan di server hanya hash SHA-256-nya. File `data/` tidak masuk git.
+  hash kata sandi (scrypt + salt acak, bukan teks asli) disimpan di tabel `app_users` Supabase.
+  Sesi memakai token acak berlaku 30 hari, yang tersimpan di server hanya hash SHA-256-nya
+  (`app_sessions`). Bila `SUPABASE_URL` atau `SUPABASE_SERVICE_ROLE_KEY` kosong, backend memakai
+  SQLite `data/habitfit.db` untuk akun (mode laptop) dan data pengguna tidak disinkronkan.
+- **Data pengguna:** `GET`, `PUT`, `DELETE /api/v1/me/state` menyimpan dan membaca profil, agenda,
+  makanan, berat, asupan, rencana AI, rutinitas mingguan, dan evaluasi ke tabel Supabase terpisah.
 - Endpoint AI **wajib sesi login**, persetujuan data (`privacy.health_data_consent = true`),
   validasi input, dan rate limit per pengguna.
-- Supabase hanya dipakai backend (opsional, di latar belakang) untuk mencatat telemetri
-  pemanggilan AI tanpa data pengguna. Bila server Supabase mati, jawaban AI tidak terpengaruh.
-  `SUPABASE_SERVICE_ROLE_KEY` tidak boleh dimasukkan ke frontend.
+- Hanya backend yang bicara ke Supabase, memakai service-role key. Frontend tidak pernah memegang
+  kunci Supabase, dan semua tabel dikunci (RLS aktif tanpa policy, hak `anon`/`authenticated`
+  dicabut). `SUPABASE_SERVICE_ROLE_KEY` tidak boleh dimasukkan ke frontend. Telemetri pemanggilan AI
+  tetap dicatat tanpa data pengguna, dan bila Supabase mati jawaban AI tidak terpengaruh.
+- Langganan notifikasi push tetap di SQLite lokal (`data/habitfit.db`, ubah lewat `HABITFIT_DB_PATH`).
 
-## 2. Setup Supabase (opsional)
+## 2. Setup Supabase
 
-Hanya perlu bila ingin telemetri tersimpan di database. Di **SQL Editor** jalankan
-`supabase/migrations/001_initial_schema.sql`, lalu `002_security_hardening.sql`. Aplikasi pengguna
-tidak membaca atau menulis tabel apa pun di Supabase.
+Di **SQL Editor** jalankan berurutan: `supabase/migrations/001_initial_schema.sql`,
+`002_security_hardening.sql`, lalu `003_user_data.sql` (akun, jadwal, nutrisi, berat, rencana AI).
+Isi `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` (Project Settings, API Keys) di `.env`.
+
+Akun yang sudah terdaftar di SQLite dipindahkan sekali dengan:
+
+```powershell
+py -3 scripts\migrate_accounts_to_supabase.py          # uji coba
+py -3 scripts\migrate_accounts_to_supabase.py --apply  # pindahkan
+```
+
+Sesi lama tidak ikut pindah, jadi pengguna cukup masuk lagi. Data kesehatan yang masih ada di
+`localStorage` perangkat diunggah otomatis saat pengguna itu membuka aplikasi.
 
 ## 3. Menjalankan Backend FastAPI
 
@@ -113,15 +128,18 @@ npm.cmd test          # vitest
 
 ### Data dan privasi
 
-- Server hanya menyimpan email dan hash kata sandi. Data kesehatan (profil, makanan, berat,
-  agenda) hanya disimpan di `localStorage` perangkat. Menghapus data situs di peramban, atau
-  tombol **Hapus semua data** di tab Profil, menghapusnya.
-- **Keluar** mempertahankan data di perangkat untuk pemilik akun yang sama. Akun lain yang masuk
+- Data kesehatan (profil, makanan, berat, agenda, rencana AI) disimpan di Supabase lewat backend,
+  dan disalin ke `localStorage` perangkat agar aplikasi tetap jalan saat offline. Perubahan
+  dikirim ke server beberapa detik setelah berubah. Bila offline, perubahan dikirim saat online.
+- Bila server berubah dari perangkat lain, perangkat ini mengikuti server. Dua perangkat yang
+  mengedit bersamaan: yang terakhir menyimpan menang.
+- **Keluar** mempertahankan salinan di perangkat untuk pemilik akun yang sama. Akun lain yang masuk
   di perangkat itu memulai dari data kosong.
 - Nama **tidak dikirim** ke layanan AI. Data kesehatan baru dikirim bila pengguna memberi izin,
   dan izin bisa dicabut di tab Profil.
-- Data kesehatan tidak berpindah antar-perangkat. Akun yang sama di HP lain mulai dari kosong.
-- "Hapus semua data" menghapus data di perangkat dan keluar, tetapi tidak menghapus akun di server.
+- Akun yang sama di HP lain langsung memuat data dari server setelah masuk.
+- "Hapus semua data" menghapus data di perangkat dan di server, lalu keluar. Akun (email dan
+  sandi) tetap ada. Bila server tidak terjangkau saat itu, salinan di server tidak terhapus.
 
 ## 5. Menjalankan Admin Dashboard
 

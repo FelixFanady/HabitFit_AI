@@ -41,7 +41,7 @@ class AccountError(Exception):
 
 @dataclass(frozen=True)
 class User:
-    id: int
+    id: int | str
     email: str
 
 
@@ -105,7 +105,32 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# Langganan push disimpan di SQLite lokal. `user_id` berupa teks karena id akun dari Supabase
+# adalah UUID (akun lokal SQLite memakai angka, disimpan sebagai teks).
+_PUSH_SCHEMA = """
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    tz_offset_minutes INTEGER NOT NULL DEFAULT 420,
+    reminders_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
+CREATE TABLE IF NOT EXISTS push_sent (
+    subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+    reminder_key TEXT NOT NULL,
+    sent_date TEXT NOT NULL,
+    PRIMARY KEY (subscription_id, reminder_key, sent_date)
+);
+"""
+
+
 class Database:
+    """Akun lokal SQLite (cadangan saat Supabase belum diisi) dan langganan Web Push."""
+
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
@@ -124,24 +149,40 @@ class Database:
                     expires_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-                CREATE TABLE IF NOT EXISTS push_subscriptions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    endpoint TEXT NOT NULL UNIQUE,
-                    p256dh TEXT NOT NULL,
-                    auth TEXT NOT NULL,
-                    tz_offset_minutes INTEGER NOT NULL DEFAULT 420,
-                    reminders_json TEXT NOT NULL DEFAULT '[]',
-                    updated_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS push_sent (
-                    subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
-                    reminder_key TEXT NOT NULL,
-                    sent_date TEXT NOT NULL,
-                    PRIMARY KEY (subscription_id, reminder_key, sent_date)
-                );
                 """
             )
+            self._upgrade_push_tables(conn)
+            conn.executescript(_PUSH_SCHEMA)
+
+    @staticmethod
+    def _upgrade_push_tables(conn: sqlite3.Connection) -> None:
+        """Akun pindah ke Supabase (id UUID), jadi `user_id` push menjadi teks tanpa foreign key.
+
+        Tabel versi lama (user_id INTEGER yang menunjuk ke users) disalin apa adanya ke tabel baru.
+        """
+        old_fks = conn.execute("PRAGMA foreign_key_list(push_subscriptions)").fetchall()
+        if not old_fks:
+            return
+        conn.executescript(
+            """
+            ALTER TABLE push_sent RENAME TO push_sent_old;
+            ALTER TABLE push_subscriptions RENAME TO push_subscriptions_old;
+            """
+        )
+        conn.executescript(_PUSH_SCHEMA)
+        conn.executescript(
+            """
+            INSERT INTO push_subscriptions
+                (id, user_id, endpoint, p256dh, auth, tz_offset_minutes, reminders_json, updated_at)
+                SELECT id, CAST(user_id AS TEXT), endpoint, p256dh, auth,
+                       tz_offset_minutes, reminders_json, updated_at
+                FROM push_subscriptions_old;
+            INSERT INTO push_sent (subscription_id, reminder_key, sent_date)
+                SELECT subscription_id, reminder_key, sent_date FROM push_sent_old;
+            DROP TABLE push_sent_old;
+            DROP TABLE push_subscriptions_old;
+            """
+        )
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10)
@@ -212,7 +253,7 @@ class Database:
 
     def save_push_subscription(
         self,
-        user_id: int,
+        user_id: int | str,
         *,
         endpoint: str,
         p256dh: str,
@@ -230,7 +271,7 @@ class Database:
                 "tz_offset_minutes = excluded.tz_offset_minutes, "
                 "reminders_json = excluded.reminders_json, updated_at = excluded.updated_at",
                 (
-                    user_id,
+                    str(user_id),
                     endpoint,
                     p256dh,
                     auth,
@@ -240,22 +281,22 @@ class Database:
                 ),
             )
 
-    def delete_push_subscription(self, endpoint: str, user_id: int | None = None) -> None:
+    def delete_push_subscription(self, endpoint: str, user_id: int | str | None = None) -> None:
         with closing(self._connect()) as conn, conn:
             if user_id is None:
                 conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
             else:
                 conn.execute(
                     "DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?",
-                    (endpoint, user_id),
+                    (endpoint, str(user_id)),
                 )
 
-    def push_subscriptions(self, user_id: int | None = None) -> list[dict[str, object]]:
+    def push_subscriptions(self, user_id: int | str | None = None) -> list[dict[str, object]]:
         query = "SELECT * FROM push_subscriptions"
         params: tuple[object, ...] = ()
         if user_id is not None:
             query += " WHERE user_id = ?"
-            params = (user_id,)
+            params = (str(user_id),)
         with closing(self._connect()) as conn:
             rows = conn.execute(query, params).fetchall()
         result = []

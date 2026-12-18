@@ -418,7 +418,7 @@ export function OfflineBanner({ online }: { online: boolean }) {
       className="mb-4 flex items-center gap-2 rounded-[20px] bg-brand-orangeTint px-3.5 py-2.5 text-xs font-medium text-brand-orangeDark"
     >
       <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
-      Kamu sedang offline. Data tetap tersimpan di perangkat, fitur AI butuh koneksi internet.
+      Kamu sedang offline. Perubahan tersimpan di perangkat dan dikirim saat online. Fitur AI butuh koneksi internet.
     </div>
   );
 }

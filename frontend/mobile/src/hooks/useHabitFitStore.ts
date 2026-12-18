@@ -40,6 +40,15 @@ import { disablePush } from "../lib/push";
 import { buildWeekDays, localWeeklyReview, weekStats } from "../lib/weekly";
 import { ensurePlanDefaults, personalTimes } from "../lib/schedule";
 import { clearState, loadState, saveState, type PersistedState } from "../lib/storage";
+import {
+  clearSyncMeta,
+  deleteRemoteState,
+  fetchRemoteState,
+  hashState,
+  loadSyncMeta,
+  pushRemoteState,
+  saveSyncMeta,
+} from "../lib/sync";
 import type {
   AgentDomain,
   AgendaItem,
@@ -80,6 +89,10 @@ const DEFAULT_PROFILE: UserProfile = {
 const NO_PLAN_BANNER =
   "Belum ada rencana. Lengkapi data dan jalankan konsultasi agar kelima agen menyusun rencanamu.";
 const MAX_ACTIVITY_DAYS = 90;
+/** Jeda sebelum perubahan dikirim ke server, agar ketukan beruntun dikirim sekali. */
+const SYNC_DELAY_MS = 1500;
+const SYNC_RETRY_MS = 30_000;
+const SYNC_MAX_RETRIES = 5;
 
 export interface AuthResult {
   ok: boolean;
@@ -222,6 +235,21 @@ export function useHabitFitStore() {
   const stateRef = useRef({ agendas });
   stateRef.current = { agendas };
 
+  // Sinkronisasi ke server. localStorage tetap menjadi cache, server menjadi salinan utama.
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const snapshotRef = useRef<PersistedState | null>(null);
+  /** Sudah mengambil data server sekali: baru setelah itu perubahan lokal boleh dikirim. */
+  const syncReadyRef = useRef(false);
+  const syncHydrating = useRef(false);
+  const syncRetries = useRef(0);
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncFlushing = useRef(false);
+  const syncAgain = useRef(false);
+  /** Setelah data server dipasang, snapshot berikutnya dicatat sebagai "sudah cocok dengan server". */
+  const adoptBaseRef = useRef<{ email: string; serverUpdatedAt: string | null } | null>(null);
+  const scheduleSyncRef = useRef<() => void>(() => undefined);
+
   // --- Persistensi lokal --------------------------------------------------------------
   useEffect(() => {
     const snapshot: PersistedState = {
@@ -252,6 +280,13 @@ export function useHabitFitStore() {
       weeklyReview,
     };
     saveState(snapshot);
+    snapshotRef.current = snapshot;
+    const base = adoptBaseRef.current;
+    if (base) {
+      adoptBaseRef.current = null;
+      saveSyncMeta({ email: base.email, hash: hashState(snapshot), serverUpdatedAt: base.serverUpdatedAt });
+    }
+    scheduleSyncRef.current();
   }, [
     weeklyReview,
     notificationsEnabled,
@@ -397,6 +432,158 @@ export function useHabitFitStore() {
     setSession(null);
   }, []);
 
+  // --- Sinkronisasi server ------------------------------------------------------------
+  const flushSync = useCallback(async () => {
+    const current = sessionRef.current;
+    const snapshot = snapshotRef.current;
+    if (!current || !snapshot || !syncReadyRef.current) return;
+    // Jangan pernah mengirim data milik akun lain yang masih tersisa di perangkat.
+    if (snapshot.ownerEmail !== current.email) return;
+    const hash = hashState(snapshot);
+    if (loadSyncMeta(current.email)?.hash === hash) return;
+    if (syncFlushing.current) {
+      syncAgain.current = true;
+      return;
+    }
+    syncFlushing.current = true;
+    const result = await pushRemoteState(current.token, snapshot);
+    syncFlushing.current = false;
+    if (result.ok) {
+      saveSyncMeta({ email: current.email, hash, serverUpdatedAt: result.updatedAt });
+    } else if (result.kind === "unauthorized") {
+      expireSession();
+    }
+    if (syncAgain.current) {
+      syncAgain.current = false;
+      scheduleSyncRef.current();
+    }
+  }, [expireSession]);
+
+  const scheduleSync = useCallback(() => {
+    if (!syncReadyRef.current) return;
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => void flushSync(), SYNC_DELAY_MS);
+  }, [flushSync]);
+  scheduleSyncRef.current = scheduleSync;
+
+  const cancelSync = useCallback(() => {
+    syncReadyRef.current = false;
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = null;
+  }, []);
+
+  // Pasang data dari server ke seluruh state. Pengingat notifikasi tidak ikut: itu izin per perangkat.
+  const applyRemote = useCallback((remote: Partial<PersistedState>, email: string) => {
+    const day = todayISO();
+    const remoteProfile: UserProfile = { ...DEFAULT_PROFILE, ...(remote.profile ?? {}), email };
+    setProfile(remoteProfile);
+    setConsentState(remote.consent === true);
+    setOnboarded(remote.onboarded === true);
+    setIntroSeen(remote.introSeen === true || remote.onboarded === true);
+    setCelebratedTarget(remote.celebratedTarget ?? null);
+    setToursSeen(remote.toursSeen ?? {});
+    setOwnerEmail(email);
+    setTargetCalories(remote.targetCalories ?? estimateTargetCalories(remoteProfile));
+    setTargetProteinG(remote.targetProteinG ?? estimateTargetProtein(remoteProfile));
+    setMedicalVetoTriggered(remote.medicalVetoTriggered === true);
+    setMedicalAdjustmentDetail(remote.medicalAdjustmentDetail ?? "");
+    setCoordinatorBanner(remote.coordinatorBanner || NO_PLAN_BANNER);
+    setAiPlan(ensurePlanDefaults(remote.aiPlan));
+    const savedAgendas = remote.agendas ?? [];
+    setAgendas(
+      remote.agendaDate === day
+        ? savedAgendas
+        : savedAgendas.filter((a) => a.source !== "manual").map((a) => ({ ...a, isCompleted: false }))
+    );
+    setLoggedMeals((remote.loggedMeals ?? []).filter((m) => m.loggedDate === day));
+    setWeightHistory(remote.weightHistory ?? []);
+    setActivityDates(remote.activityDates ?? []);
+    setDailyIntake(remote.dailyIntake ?? {});
+    setDailyMeals(remote.dailyMeals ?? null);
+    setWorkoutPlans(remote.workoutPlans ?? {});
+    setWeeklyReview(remote.weeklyReview ?? null);
+    inflightWorkouts.current.clear();
+    dailyMealsRequest.current = null;
+  }, []);
+
+  /**
+   * Ambil data dari server. Server menang bila berubah sejak terakhir dilihat perangkat ini
+   * (atau perangkat ini belum pernah sinkron). Selain itu perubahan lokal yang belum terkirim
+   * dikirim ke server. Mengembalikan data server bila dipasang, `null` bila tidak.
+   */
+  const syncDown = useCallback(
+    async (current: Session): Promise<{ ok: boolean; applied: Partial<PersistedState> | null }> => {
+      const remote = await fetchRemoteState(current.token);
+      if (!remote.ok) {
+        if (remote.kind === "unauthorized") expireSession();
+        return { ok: false, applied: null };
+      }
+      let applied: Partial<PersistedState> | null = null;
+      if (remote.state) {
+        const meta = loadSyncMeta(current.email);
+        if (!meta || meta.serverUpdatedAt !== remote.updatedAt) {
+          adoptBaseRef.current = { email: current.email, serverUpdatedAt: remote.updatedAt };
+          applyRemote(remote.state, current.email);
+          applied = remote.state;
+        }
+      }
+      syncReadyRef.current = true;
+      syncRetries.current = 0;
+      scheduleSyncRef.current();
+      return { ok: true, applied };
+    },
+    [applyRemote, expireSession]
+  );
+
+  const ensureHydrated = useCallback(
+    async (current: Session) => {
+      if (syncReadyRef.current || syncHydrating.current) return;
+      syncHydrating.current = true;
+      try {
+        const result = await syncDown(current);
+        if (!result.ok && syncRetries.current < SYNC_MAX_RETRIES && sessionRef.current) {
+          syncRetries.current += 1;
+          setTimeout(() => {
+            const latest = sessionRef.current;
+            if (latest) void ensureHydrated(latest);
+          }, SYNC_RETRY_MS);
+        }
+      } finally {
+        syncHydrating.current = false;
+      }
+    },
+    [syncDown]
+  );
+
+  // Sesi tersimpan (buka ulang aplikasi): ambil data server sekali.
+  useEffect(() => {
+    if (!session) {
+      cancelSync();
+      return;
+    }
+    void ensureHydrated(session);
+  }, [session, ensureHydrated, cancelSync]);
+
+  // Kembali online atau aplikasi disembunyikan: ulangi pengambilan, atau kirim perubahan yang tertunda.
+  useEffect(() => {
+    const onOnline = () => {
+      const current = sessionRef.current;
+      if (!current) return;
+      syncRetries.current = 0;
+      if (syncReadyRef.current) void flushSync();
+      else void ensureHydrated(current);
+    };
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") void flushSync();
+    };
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  }, [ensureHydrated, flushSync]);
+
   const authenticate = useCallback(
     async (
       params: { name: string; email: string; password: string },
@@ -408,10 +595,15 @@ export function useHabitFitStore() {
           : await loginAccount(params.email, params.password);
       if (!result.ok) return { ok: false, message: result.message };
 
+      // Ambil data server di sini (bukan di efek sesi) agar layar berikutnya sudah tahu apakah
+      // akun ini sudah selesai onboarding.
+      cancelSync();
+      syncHydrating.current = true;
       saveSession(result.session);
       setSession(result.session);
       const email = result.session.email;
       const sameOwner = ownerEmail !== "" && ownerEmail === email;
+      let local: AuthResult;
       if (!sameOwner) {
         // Akun lain di perangkat yang sama memulai dari data kosong. Data kesehatan pemilik
         // sebelumnya tidak boleh terlihat. Persetujuan daftar baru sudah dicentang di formulir.
@@ -423,33 +615,58 @@ export function useHabitFitStore() {
           displayName: mode === "signup" ? params.name.trim() || "Pengguna" : email.split("@")[0],
           email,
         }));
-        return { ok: true, onboarded: false, showIntro: true };
+        local = { ok: true, onboarded: false, showIntro: true };
+      } else {
+        setProfile((prev) => ({ ...prev, email }));
+        local = { ok: true, onboarded, showIntro: !onboarded && !introSeen };
       }
-      setProfile((prev) => ({ ...prev, email }));
-      return { ok: true, onboarded, showIntro: !onboarded && !introSeen };
+      try {
+        const down = await syncDown(result.session);
+        if (down.applied) {
+          const remoteOnboarded = down.applied.onboarded === true;
+          return {
+            ok: true,
+            onboarded: remoteOnboarded,
+            showIntro: !remoteOnboarded && down.applied.introSeen !== true,
+          };
+        }
+      } finally {
+        syncHydrating.current = false;
+      }
+      return local;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ownerEmail, onboarded, introSeen]
+    [ownerEmail, onboarded, introSeen, syncDown, cancelSync]
   );
 
   const signOut = useCallback(async () => {
     const current = session;
+    // Kirim perubahan yang masih menunggu sebelum token dibuang.
+    if (current) {
+      if (syncTimer.current) clearTimeout(syncTimer.current);
+      await flushSync();
+    }
+    cancelSync();
     clearSession();
     setSession(null);
     // Perangkat ini berhenti menerima pengingat akun yang keluar.
     if (current) await disablePush(current.token);
     if (current) await logoutAccount(current.token);
     // Data kesehatan tetap di perangkat untuk pemilik akun ini. Akun lain akan memulai dari kosong.
-  }, [session]);
+  }, [session, flushSync, cancelSync]);
 
   const resetAllData = useCallback(async () => {
     const current = session;
+    // Hentikan sinkron dulu agar data kosong tidak dikirim balik, lalu hapus salinan di server.
+    cancelSync();
+    if (current) await deleteRemoteState(current.token);
+    clearSyncMeta();
     clearSession();
     setSession(null);
     resetLocalState();
     if (current) await disablePush(current.token);
     if (current) await logoutAccount(current.token);
-  }, [resetLocalState, session]);
+  }, [resetLocalState, session, cancelSync]);
 
   const setConsent = useCallback((value: boolean) => {
     setConsentState(value);

@@ -19,9 +19,10 @@ from .config import Settings
 
 @dataclass(frozen=True)
 class AuthUser:
-    """Identitas pemanggil. Tanpa akun, `user_id` selalu kosong."""
+    """Identitas pemanggil. Admin lewat X-Admin-Secret tidak punya akun, jadi `user_id` kosong."""
 
     user_id: str | None = None
+    email: str | None = None
 
 
 class RateLimiter:

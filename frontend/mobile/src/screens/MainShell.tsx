@@ -167,7 +167,7 @@ export function MainShell({
             onResetAll={() => {
               if (
                 window.confirm(
-                  "Hapus semua data kesehatan di perangkat ini dan keluar? Tindakan ini tidak bisa dibatalkan."
+                  "Hapus semua data kesehatan di perangkat dan server, lalu keluar? Tindakan ini tidak bisa dibatalkan."
                 )
               ) {
                 onResetAll();

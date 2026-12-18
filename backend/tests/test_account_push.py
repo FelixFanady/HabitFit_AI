@@ -155,3 +155,44 @@ def test_weekly_review_is_normalized():
     assert result["focus"] == "Catat makan malam."
     with pytest.raises(OpenRouterError):
         coach.normalize_weekly_review({"summary": ""})
+
+
+def test_old_push_tables_are_upgraded_to_text_user_ids(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "lama.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """
+        CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+        INSERT INTO users (email, password_hash, created_at) VALUES ('a@b.co', 'x', 'sekarang');
+        CREATE TABLE push_subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+            tz_offset_minutes INTEGER NOT NULL DEFAULT 420,
+            reminders_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
+        CREATE TABLE push_sent (
+            subscription_id INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+            reminder_key TEXT NOT NULL, sent_date TEXT NOT NULL,
+            PRIMARY KEY (subscription_id, reminder_key, sent_date));
+        INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, updated_at)
+            VALUES (1, 'https://push.example/a', 'k', 'a', 'sekarang');
+        INSERT INTO push_sent VALUES (1, 'x@07:00', '2026-12-15');
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    upgraded = Database(path)
+    subs = upgraded.push_subscriptions()
+    assert [(s["id"], s["user_id"], s["endpoint"]) for s in subs] == [(1, "1", "https://push.example/a")]
+    assert upgraded.claim_push(1, "x@07:00", "2026-12-15") is False  # catatan terkirim ikut pindah
+    # Id akun Supabase (UUID) bisa disimpan tanpa akun SQLite yang cocok.
+    upgraded.save_push_subscription(
+        "0b9f2c1e-0000-4000-8000-000000000001",
+        endpoint="https://push.example/b", p256dh="k", auth="a", tz_offset_minutes=420, reminders=[],
+    )
+    assert len(upgraded.push_subscriptions("0b9f2c1e-0000-4000-8000-000000000001")) == 1
+    assert Database(path).push_subscriptions()  # membuka ulang tidak mengubah apa pun

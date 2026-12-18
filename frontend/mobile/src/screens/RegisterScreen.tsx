@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { BrandHeader, FlatCard, MedicalDisclaimer } from "../components/ui";
 import type { AuthResult } from "../hooks/useHabitFitStore";
@@ -216,8 +216,8 @@ export function RegisterScreen({
           </button>
         )}
         <p className="px-2 text-center text-xs leading-normal text-muted">
-          Data kesehatan tersimpan di perangkat ini. Server hanya menyimpan
-          email dan hash kata sandi.
+          Data kesehatan tersimpan di akunmu agar tetap ada saat ganti perangkat.
+          Kamu bisa menghapusnya kapan saja.
         </p>
         <MedicalDisclaimer />
       </div>

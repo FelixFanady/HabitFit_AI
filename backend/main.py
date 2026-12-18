@@ -11,6 +11,7 @@ import logging
 from typing import Any
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from ai.habitfit import HabitFitCoordinator
@@ -18,7 +19,7 @@ from ai.input_contract import InputValidationError, validate_payload
 from ai.openrouter_client import OpenRouterError
 
 from .config import ALLOWED_IMAGE_MIME_TYPES, get_settings
-from .accounts import AccountError, Database
+from .accounts import AccountError, Database, User
 from .push import PushScheduler, sanitize_reminders, send_push
 from .schemas import (
     AuthResponse,
@@ -35,13 +36,16 @@ from .schemas import (
 )
 from .youtube import YouTubeError, YouTubeSearch
 from .security import AuthUser, RateLimiter, authorize_admin, client_key
-from .supabase_service import SupabaseService
+from .supabase_accounts import SupabaseAccounts
+from .supabase_service import SupabaseError, SupabaseService
+from .userdata import MAX_STATE_BYTES, StateError, UserDataStore
 
 logger = logging.getLogger("habitfit.api")
 
 settings = get_settings()
 supabase_service = SupabaseService(settings)
 rate_limiter = RateLimiter()
+# SQLite lokal: langganan Web Push, dan akun cadangan bila Supabase belum diisi (mode laptop).
 database = Database(settings.db_path)
 
 if settings.admin_secret_is_weak:
@@ -64,9 +68,35 @@ app.add_middleware(
     allow_origins=list(settings.cors_origins),
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Admin-Secret"],
 )
+
+
+if not settings.supabase_service_configured:
+    logger.warning(
+        "Supabase belum diisi (SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY): akun memakai SQLite lokal "
+        "dan data pengguna tidak disinkronkan ke server."
+    )
+
+# Akun dan data pengguna di Supabase. Dibangun ulang bila `settings` diganti (tes).
+_stores: dict[str, Any] = {"settings": None, "pair": None}
+
+
+def _supabase_stores() -> tuple[SupabaseAccounts, UserDataStore] | None:
+    if not settings.supabase_service_configured:
+        return None
+    if _stores["settings"] is not settings:
+        service = supabase_service if getattr(supabase_service, "settings", None) is settings else SupabaseService(settings)
+        _stores["pair"] = (SupabaseAccounts(service), UserDataStore(service))
+        _stores["settings"] = settings
+    return _stores["pair"]
+
+
+def account_store() -> Any:
+    """Akun di Supabase bila dikonfigurasi, jika tidak SQLite lokal."""
+    pair = _supabase_stores()
+    return pair[0] if pair else database
 
 
 def _now_iso() -> str:
@@ -78,20 +108,28 @@ def _bearer_token(request: Request) -> str | None:
     return token.strip() if scheme.lower() == "bearer" and token.strip() else None
 
 
+def _session_user(token: str | None) -> User | None:
+    if not token:
+        return None
+    try:
+        return account_store().user_for_token(token)
+    except AccountError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
 def current_user(request: Request) -> AuthUser:
     """Endpoint AI wajib memakai sesi login. Dashboard admin boleh memakai X-Admin-Secret."""
     if request.headers.get("x-admin-secret"):
         authorize_admin(request, settings)
         return AuthUser()
-    token = _bearer_token(request)
-    user = database.user_for_token(token) if token else None
+    user = _session_user(_bearer_token(request))
     if user is None:
         raise HTTPException(
             status_code=401,
             detail="Masuk dulu untuk memakai fitur AI.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return AuthUser(user_id=str(user.id))
+    return AuthUser(user_id=str(user.id), email=user.email)
 
 
 def _limit(request: Request, user: AuthUser, *, scope: str, per_minute: int) -> None:
@@ -174,7 +212,7 @@ def get_config_status() -> ConfigStatusResponse:
 def register(body: Credentials, request: Request) -> AuthResponse:
     rate_limiter.check(f"auth:{client_key(request)}", limit=settings.rate_limit_auth_per_minute)
     try:
-        user, token = database.register(body.email, body.password)
+        user, token = account_store().register(body.email, body.password)
     except AccountError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     return AuthResponse(token=token, email=user.email)
@@ -184,7 +222,7 @@ def register(body: Credentials, request: Request) -> AuthResponse:
 def login(body: Credentials, request: Request) -> AuthResponse:
     rate_limiter.check(f"auth:{client_key(request)}", limit=settings.rate_limit_auth_per_minute)
     try:
-        user, token = database.login(body.email, body.password)
+        user, token = account_store().login(body.email, body.password)
     except AccountError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
     return AuthResponse(token=token, email=user.email)
@@ -194,7 +232,7 @@ def login(body: Credentials, request: Request) -> AuthResponse:
 def logout(request: Request) -> dict[str, bool]:
     token = _bearer_token(request)
     if token:
-        database.logout(token)
+        account_store().logout(token)
     return {"ok": True}
 
 
@@ -216,10 +254,10 @@ def _stop_push_scheduler() -> None:
     push_scheduler.stop()
 
 
-def _push_user_id(user: AuthUser) -> int:
+def _push_user_id(user: AuthUser) -> str:
     if not user.user_id:
         raise HTTPException(status_code=403, detail="Notifikasi butuh akun pengguna.")
-    return int(user.user_id)
+    return user.user_id
 
 
 @app.get("/api/v1/push/public-key")
@@ -296,11 +334,77 @@ def search_youtube(q: str, request: Request, user: AuthUser = Depends(current_us
 
 @app.get("/api/v1/auth/me")
 def me(request: Request) -> dict[str, str]:
-    token = _bearer_token(request)
-    user = database.user_for_token(token) if token else None
+    user = _session_user(_bearer_token(request))
     if user is None:
         raise HTTPException(status_code=401, detail="Sesi tidak valid atau sudah berakhir.")
     return {"email": user.email}
+
+
+# --- Data pengguna (disimpan di Supabase) -----------------------------------------------
+
+
+def _user_data(user: AuthUser) -> tuple[UserDataStore, str, str]:
+    pair = _supabase_stores()
+    if pair is None:
+        raise HTTPException(status_code=503, detail="Penyimpanan data di server belum aktif.")
+    if not user.user_id or not user.email:
+        raise HTTPException(status_code=403, detail="Data pengguna butuh akun.")
+    return pair[1], user.user_id, user.email
+
+
+def _storage_unavailable(error: SupabaseError) -> HTTPException:
+    logger.warning("Penyimpanan data pengguna gagal: %s", error)
+    return HTTPException(status_code=503, detail="Data belum bisa disimpan di server. Coba lagi nanti.")
+
+
+@app.get("/api/v1/me/state")
+def get_my_state(request: Request, user: AuthUser = Depends(current_user)) -> dict[str, Any]:
+    """Snapshot data pengguna terakhir. `state` kosong bila belum pernah disimpan."""
+    store, user_id, _email = _user_data(user)
+    _limit(request, user, scope="state-read", per_minute=60)
+    try:
+        state, updated_at = store.load(user_id)
+    except SupabaseError as error:
+        raise _storage_unavailable(error) from error
+    return {"state": state, "updated_at": updated_at}
+
+
+@app.put("/api/v1/me/state")
+async def put_my_state(request: Request, user: AuthUser = Depends(current_user)) -> dict[str, Any]:
+    """Simpan snapshot data pengguna (profil, jadwal, nutrisi, berat, rencana AI)."""
+    store, user_id, email = _user_data(user)
+    _limit(request, user, scope="state-write", per_minute=60)
+    limit = MAX_STATE_BYTES + 4096
+    length = request.headers.get("content-length", "")
+    if not length.isdigit() or int(length) > limit:
+        raise HTTPException(status_code=413, detail="Data terlalu besar.")
+    raw = await request.body()
+    if len(raw) > limit:
+        raise HTTPException(status_code=413, detail="Data terlalu besar.")
+    try:
+        payload = json.loads(raw)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Data tidak valid.") from error
+    state = payload.get("state") if isinstance(payload, dict) else None
+    try:
+        updated_at = await run_in_threadpool(store.save, user_id, email, state)
+    except StateError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except SupabaseError as error:
+        raise _storage_unavailable(error) from error
+    return {"ok": True, "updated_at": updated_at}
+
+
+@app.delete("/api/v1/me/state")
+def delete_my_state(request: Request, user: AuthUser = Depends(current_user)) -> dict[str, bool]:
+    """Hapus semua data kesehatan pengguna di server. Akun (email dan sandi) tetap ada."""
+    store, user_id, email = _user_data(user)
+    _limit(request, user, scope="state-delete", per_minute=10)
+    try:
+        store.delete_all(user_id, email)
+    except SupabaseError as error:
+        raise _storage_unavailable(error) from error
+    return {"ok": True}
 
 
 @app.post("/api/v1/ai/consult")
@@ -594,7 +698,7 @@ def admin_overview(request: Request) -> dict[str, Any]:
     return {
         "config": _get_config_status().model_dump(),
         "metrics": {
-            "total_users": database.count_users(),
+            "total_users": account_store().count_users(),
             "total_deliberations": len(deliberations),
             "total_agent_calls": total_calls,
             "gemini_calls": gemini_calls,
