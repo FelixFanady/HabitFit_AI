@@ -717,11 +717,6 @@ function PantryPlanner({
               placeholder="telur, tahu, bayam"
               className={fieldClass}
             />
-            <p id="pantry-hint" className="px-1 text-[12px] text-muted">
-              {typed.length > 0
-                ? `${typed.length} bahan: ${typed.slice(0, 4).join(", ")}${typed.length > 4 ? ", ..." : ""}`
-                : "Pisahkan dengan koma. Bumbu dasar tidak perlu ditulis."}
-            </p>
             <button
               type="submit"
               disabled={!onSuggest || typed.length === 0}

@@ -149,6 +149,41 @@ describe("Jadwal berisi saran 5 AI", () => {
     expect(days()).toBe(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
   });
 
+  it("kalender tidak punya tombol Hari ini, dan judul hari hanya berlabel Hari ini di tanggal hari ini", () => {
+    render(plan, routines);
+    const click = (el: Element) => act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const calendar = () => container.querySelector('[data-tour="jadwal-calendar"]') as HTMLElement;
+    const heading = () => container.querySelector('[data-tour="jadwal-day"] h2')?.textContent ?? "";
+
+    expect(calendar().textContent).not.toContain("Hari ini");
+    expect(heading()).toContain("Hari ini");
+
+    click(container.querySelector('[aria-label="Pekan berikutnya"]') as HTMLElement);
+    expect(calendar().textContent).not.toContain("Hari ini");
+    expect(heading()).not.toContain("Hari ini");
+
+    click(container.querySelector('[aria-label="Pekan sebelumnya"]') as HTMLElement);
+    expect(heading()).toContain("Hari ini");
+  });
+
+  it("penanda Hari ini di kartu latihan mingguan hilang saat tanggal digeser", () => {
+    render(plan, routines);
+    const click = (el: Element) => act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const carousel = () => container.querySelector('[aria-label="Latihan mingguan"]') as HTMLElement;
+
+    expect(carousel().textContent).toContain("Hari ini");
+    expect(carousel().querySelectorAll(".ring-2").length).toBe(1);
+
+    // Pekan depan, hari yang sama dengan hari ini (mis. Jumat 18 lalu Jumat 25): bukan hari ini lagi.
+    click(container.querySelector('[aria-label="Pekan berikutnya"]') as HTMLElement);
+    expect(carousel().textContent).not.toContain("Hari ini");
+    expect(carousel().querySelectorAll(".ring-2").length).toBe(0);
+    expect(carousel().textContent).toContain(today);
+
+    click(container.querySelector('[aria-label="Pekan sebelumnya"]') as HTMLElement);
+    expect(carousel().textContent).toContain("Hari ini");
+  });
+
   it("chip saran AI membuka penjelasan lengkap agen", () => {
     render(plan, routines);
     const chip = container.querySelector('[aria-label^="Nutrisi: Porsi kecil sering"]') as HTMLElement;

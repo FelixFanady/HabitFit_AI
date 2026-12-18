@@ -285,19 +285,10 @@ export function ScheduleTab({
       {/* Kalender: strip pekan, bisa dibuka menjadi sebulan */}
       <FlatCard data-tour="jadwal-calendar" className="p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="pl-1 text-[16px] font-semibold text-ink">
+          <span className="min-w-0 truncate pl-1 text-[16px] font-semibold text-ink">
             {MONTHS[headerDate.getMonth()]} {headerDate.getFullYear()}
           </span>
-          <div className="flex items-center gap-1.5">
-            {!isToday && (
-              <button
-                type="button"
-                onClick={() => pick(today)}
-                className="h-9 rounded-full bg-brand-orangeTint px-3 text-[12px] font-semibold text-brand-orangeDark"
-              >
-                Hari ini
-              </button>
-            )}
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               aria-label={view === "week" ? "Pekan sebelumnya" : "Bulan sebelumnya"}
@@ -475,7 +466,8 @@ export function ScheduleTab({
         ) : (
           <div role="region" aria-label="Latihan mingguan" className={CAROUSEL}>
             {sortedRoutines.map((r) => {
-              const isTodayRoutine = r.dayOfWeek === todayWeekday;
+              // Penanda "Hari ini" hanya tampil saat tanggal terpilih memang hari ini.
+              const isTodayRoutine = isToday && r.dayOfWeek === todayWeekday;
               return (
                 <button
                   key={r.id}
