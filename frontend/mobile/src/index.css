@@ -11,6 +11,8 @@
     background-color: #f4f5f7;
     color: #16202e;
     font-feature-settings: "tnum" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
   }
@@ -171,5 +173,44 @@ label {
 @media (prefers-reduced-motion: reduce) {
   .shiba-in {
     animation: none;
+  }
+}
+
+/* Fade isi tab saat berganti. Hanya opacity, tanpa transform dan tanpa fill-mode, supaya
+   lembar (sheet) position: fixed di dalam tab tetap menempel ke layar setelah animasi selesai. */
+@keyframes tab-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tab-fade {
+  animation: tab-fade 0.2s ease-out;
+}
+
+/* Efek tekan ala iOS untuk semua tombol. Memakai properti `scale` (bukan `transform`) supaya
+   tidak menimpa kelas translate Tailwind pada tombol yang diposisikan absolut. :where() membuat
+   spesifisitasnya nol, sehingga kelas transition-* Tailwind di tombol tertentu tetap menang. */
+:where(button:not(:disabled)) {
+  transition-property: color, background-color, border-color, opacity, box-shadow, scale;
+  transition-duration: 0.15s;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+button:not(:disabled):active:not([data-no-press]) {
+  scale: 0.97;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-fade {
+    animation: none;
+  }
+
+  button:not(:disabled):active:not([data-no-press]) {
+    scale: none;
+    opacity: 0.7;
   }
 }

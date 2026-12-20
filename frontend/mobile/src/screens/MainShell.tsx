@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BarChart3, Calendar, Home, User, Utensils } from "lucide-react";
+import { ConfirmSheet } from "../components/ConfirmSheet";
 import { GoalCelebration } from "../components/GoalCelebration";
 import { HomeTour } from "../components/HomeTour";
 import { NotificationSheet } from "../components/NotificationSheet";
@@ -49,9 +50,16 @@ export function MainShell({
   const [toast, setToast] = useState<string | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [workoutRoutine, setWorkoutRoutine] = useState<WeeklyRoutine | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const online = useOnlineStatus();
   const sessionToken = store.session?.token ?? null;
   const { pushActive } = useAgendaReminders(store.agendas, store.notificationsEnabled, sessionToken);
+
+  // Setiap tab dibuka dari atas, bukan dari posisi scroll tab sebelumnya.
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [activeTab]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -66,7 +74,7 @@ export function MainShell({
         </div>
       )}
 
-      <main className="flex-1 pb-32 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <main className="flex-1 pb-28 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))]">
         <OfflineBanner online={online} />
         <InstallPwaBanner
           canInstall={canInstallPwa}
@@ -74,6 +82,8 @@ export function MainShell({
           onDismiss={onDismissInstall}
         />
 
+        {/* key berganti per tab, sehingga isi tab baru diputar ulang animasi fade-nya. */}
+        <div key={activeTab} className="tab-fade">
         {activeTab === "beranda" && (
           <HomeTab
             profile={store.profile}
@@ -164,19 +174,26 @@ export function MainShell({
             onReplan={onReplan}
             onShowIntro={onShowIntro}
             onSignOut={onSignOut}
-            onResetAll={() => {
-              if (
-                window.confirm(
-                  "Hapus semua data kesehatan di perangkat dan server, lalu keluar? Tindakan ini tidak bisa dibatalkan."
-                )
-              ) {
-                onResetAll();
-              }
-            }}
+            onResetAll={() => setConfirmReset(true)}
             onBack={() => setActiveTab("beranda")}
           />
         )}
+        </div>
       </main>
+
+      {confirmReset && (
+        <ConfirmSheet
+          danger
+          title="Hapus semua data?"
+          message="Semua data kesehatan di perangkat dan server akan dihapus, lalu kamu keluar. Tindakan ini tidak bisa dibatalkan."
+          confirmLabel="Hapus dan keluar"
+          onConfirm={() => {
+            setConfirmReset(false);
+            onResetAll();
+          }}
+          onCancel={() => setConfirmReset(false)}
+        />
+      )}
 
       {store.showGoalCelebration && (
         <GoalCelebration targetKg={store.profile.targetWeightKg} onClose={store.dismissGoalCelebration} />
@@ -218,7 +235,17 @@ export function MainShell({
       )}
 
       <nav className="pb-safe pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 rounded-t-[28px] bg-surface shadow-nav">
-        <div className="grid h-[76px] grid-cols-5 px-2">
+        <div className="relative grid h-[76px] grid-cols-5 px-2">
+          {/* Indikator pill yang bergeser ke tab aktif. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-2 w-[calc((100%-1rem)/5)] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+            style={{
+              transform: `translateX(${Math.max(0, NAV_ITEMS.findIndex((n) => n.id === activeTab)) * 100}%)`,
+            }}
+          >
+            <div className="absolute inset-x-1.5 inset-y-2.5 rounded-full bg-brand-orangeTint" />
+          </div>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -228,7 +255,7 @@ export function MainShell({
                 type="button"
                 onClick={() => setActiveTab(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center justify-center gap-1 text-[12px] transition-colors ${
+                className={`relative z-10 flex flex-col items-center justify-center gap-1 text-[12px] transition-colors ${
                   active ? "font-semibold text-brand-orange" : "text-ink/80"
                 }`}
               >

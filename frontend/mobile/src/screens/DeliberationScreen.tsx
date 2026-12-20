@@ -52,7 +52,7 @@ export function DeliberationScreen({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-brand-orange" />
-          <span className="text-[10px] font-bold uppercase tracking-wider text-brand-orange">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-brand-orange">
             {isDeliberating ? "DISKUSI AKTIF" : "DELIBERASI SELESAI"}
           </span>
         </div>
@@ -63,7 +63,7 @@ export function DeliberationScreen({
       </div>
 
       <header className="mt-3">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-brand-orange">
+        <span className="text-[11px] font-bold uppercase tracking-widest text-brand-orange">
           DISKUSI AGEN
         </span>
         <h1 className="mt-1 text-[22px] font-bold leading-7 tracking-tight text-ink">
@@ -87,7 +87,7 @@ export function DeliberationScreen({
                 <AgentIcon domain={msg.agent} />
               </div>
               <div
-                className={`flex-1 rounded-[20px] p-3.5 shadow-card ${
+                className={`flex-1 rounded-[24px] p-3.5 shadow-card ${
                   unavailable
                     ? "bg-canvas ring-1 ring-border"
                     : isMedical
@@ -102,7 +102,7 @@ export function DeliberationScreen({
                     {meta.fullName}
                   </span>
                   {isMedical ? (
-                    <span className="rounded-full border border-brand-red bg-brand-redTint px-2 py-0.5 text-[10px] font-semibold text-brand-red">
+                    <span className="rounded-full border border-brand-red bg-brand-redTint px-2 py-0.5 text-[11px] font-semibold text-brand-red">
                       {msg.tag}
                     </span>
                   ) : (
@@ -127,7 +127,7 @@ export function DeliberationScreen({
         })}
       </div>
 
-      <MedicalDisclaimer className="mt-6" />
+      <MedicalDisclaimer className="mt-5 mb-6" />
 
       {/* Tombol menempel di bawah layar agar selalu terjangkau ibu jari */}
       <div className="sticky bottom-0 -mx-4 mt-auto bg-canvas/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">

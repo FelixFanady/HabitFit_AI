@@ -219,7 +219,7 @@ export function NutritionTab({
       </FlatCard>
 
       {/* Catat makanan */}
-      <section aria-label="Catat makanan" data-tour="nutri-log" className="rounded-[26px] bg-surface p-5 shadow-card">
+      <section aria-label="Catat makanan" data-tour="nutri-log" className="rounded-[24px] bg-surface p-5 shadow-card">
         {scanning || (previewUrl && !visionResult) ? (
           <div role="status" aria-live="polite" className="flex items-center gap-4">
             {previewUrl && (
@@ -260,7 +260,7 @@ export function NutritionTab({
               <button
                 type="button"
                 onClick={() => cameraRef.current?.click()}
-                className="flex h-12 items-center justify-center gap-2 rounded-full bg-brand-orange text-[14px] font-semibold text-white active:bg-brand-orangeDark"
+                className="flex h-12 items-center justify-center gap-2 rounded-full bg-brand-orange text-[15px] font-semibold text-white active:bg-brand-orangeDark"
               >
                 <Camera className="h-4 w-4" aria-hidden />
                 Kamera
@@ -268,7 +268,7 @@ export function NutritionTab({
               <button
                 type="button"
                 onClick={() => galleryRef.current?.click()}
-                className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-[14px] font-semibold text-ink active:bg-border"
+                className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-[15px] font-semibold text-ink active:bg-border"
               >
                 <ImageIcon className="h-4 w-4" aria-hidden />
                 Galeri
@@ -282,7 +282,7 @@ export function NutritionTab({
             <button
               type="button"
               onClick={() => setManualOpen(true)}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-border bg-surface text-[14px] font-semibold text-ink active:bg-canvas"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-border bg-surface text-[15px] font-semibold text-ink active:bg-canvas"
             >
               <Plus className="h-4 w-4" aria-hidden />
               Tambah manual
@@ -317,7 +317,7 @@ export function NutritionTab({
       <section data-tour="nutri-logged" className="flex flex-col gap-3">
         <SectionTitle title={`Tercatat Hari Ini (${loggedMeals.length})`} />
         {loggedMeals.length === 0 && (
-          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
+          <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
             Belum ada makanan tercatat hari ini.
           </p>
         )}
@@ -327,7 +327,7 @@ export function NutritionTab({
             return (
               <div
                 key={meal.id}
-                className="flex items-center gap-3.5 rounded-[22px] bg-surface px-4 py-3.5 shadow-card"
+                className="flex items-center gap-3.5 rounded-[24px] bg-surface px-4 py-3.5 shadow-card"
               >
                 <IconDot className="h-10 w-10 bg-brand-orangeTint text-brand-orange">
                   <Utensils className="h-[18px] w-[18px]" />
@@ -369,7 +369,7 @@ export function NutritionTab({
       <section data-tour="nutri-suggest" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-[18px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
+            <h2 className="text-[17px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
             <p className="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
               <Sparkles className="h-3.5 w-3.5 text-brand-green" aria-hidden />
               {mealsLoading
@@ -398,12 +398,12 @@ export function NutritionTab({
           </p>
         )}
         {suggestedMeals.length === 0 && mealsLoading ? (
-          <div role="status" className="flex items-center gap-3 rounded-[22px] bg-surface px-4 py-3 shadow-card">
+          <div role="status" className="flex items-center gap-3 rounded-[24px] bg-surface px-4 py-3 shadow-card">
             <ShibaMascot pose="analyzing_data" size={64} className="shrink-0" />
             <p className="text-[13px] text-muted">Nutrition AI menyusun menu sehat untuk hari ini...</p>
           </div>
         ) : suggestedMeals.length === 0 ? (
-          <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">
+          <div className="rounded-[24px] bg-surface px-4 py-4 shadow-card">
             <p className="text-[13px] leading-relaxed text-muted">
               {aiPlan?.source === "local"
                 ? "Saran menu muncul setelah konsultasi AI berhasil. Saat ini aplikasi memakai mode simulasi."
@@ -420,18 +420,18 @@ export function NutritionTab({
         ) : (
           <div className="grid grid-cols-2 gap-3">
             {suggestedMeals.map((meal) => (
-              <div key={meal.id} className="flex flex-col rounded-[22px] bg-surface p-4 shadow-card">
+              <div key={meal.id} className="flex flex-col rounded-[24px] bg-surface p-4 shadow-card">
                 {meal.mealType && (
-                  <span className="mb-1.5 self-start rounded-full bg-brand-greenTint px-2 py-0.5 text-[10px] font-semibold text-brand-green">
+                  <span className="mb-1.5 self-start rounded-full bg-brand-greenTint px-2 py-0.5 text-[11px] font-semibold text-brand-green">
                     {meal.mealType}
                   </span>
                 )}
-                <p className="line-clamp-2 min-h-[2.5rem] text-[14px] font-medium leading-snug text-ink">
+                <p className="line-clamp-2 min-h-[2.5rem] text-[15px] font-medium leading-snug text-ink">
                   {meal.name}
                 </p>
                 <div className="mt-3 flex items-end justify-between">
                   <div>
-                    <p className="tabular-nums text-[18px] font-semibold leading-none text-ink">
+                    <p className="tabular-nums text-[17px] font-semibold leading-none text-ink">
                       {meal.caloriesKcal}
                       <span className="ml-1 text-[11px] font-normal text-muted">kkal</span>
                     </p>
@@ -634,7 +634,7 @@ function PantryPlanner({
     "h-12 w-full rounded-2xl bg-canvas px-4 text-base text-ink outline-none ring-1 ring-transparent placeholder:text-muted/70 focus:ring-brand-green";
 
   return (
-    <section aria-label="Siapkan menu" data-tour="nutri-pantry" className="rounded-[26px] bg-surface p-5 shadow-card">
+    <section aria-label="Siapkan menu" data-tour="nutri-pantry" className="rounded-[24px] bg-surface p-5 shadow-card">
       {loading && !result ? (
         <div role="status" aria-live="polite" className="flex items-center gap-4">
           {photoUrl ? (
@@ -674,7 +674,7 @@ function PantryPlanner({
               type="button"
               disabled={!onSuggest}
               onClick={() => cameraRef.current?.click()}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-brand-green text-[14px] font-semibold text-white active:opacity-90 disabled:opacity-50"
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-brand-green text-[15px] font-semibold text-white active:opacity-90 disabled:opacity-50"
             >
               <Camera className="h-4 w-4" aria-hidden />
               Foto dapur
@@ -683,7 +683,7 @@ function PantryPlanner({
               type="button"
               disabled={!onSuggest}
               onClick={() => galleryRef.current?.click()}
-              className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-[14px] font-semibold text-ink active:bg-border disabled:opacity-50"
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-[15px] font-semibold text-ink active:bg-border disabled:opacity-50"
             >
               <ImageIcon className="h-4 w-4" aria-hidden />
               Galeri
@@ -720,7 +720,7 @@ function PantryPlanner({
             <button
               type="submit"
               disabled={!onSuggest || typed.length === 0}
-              className="mt-1 h-12 w-full rounded-full bg-ink text-[14px] font-semibold text-white active:opacity-90 disabled:opacity-40"
+              className="mt-1 h-12 w-full rounded-full bg-ink text-[15px] font-semibold text-white active:opacity-90 disabled:opacity-40"
             >
               Cari menu dari bahan ini
             </button>
@@ -830,7 +830,7 @@ function PantryPlanner({
                 type="button"
                 disabled={loading || ingredients.length + splitIngredients(extra).length === 0}
                 onClick={searchAgain}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[14px] font-semibold text-white disabled:opacity-40"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink text-[15px] font-semibold text-white disabled:opacity-40"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden />
                 {loading ? "Mencari menu..." : "Cari ulang dengan bahan ini"}
@@ -856,7 +856,7 @@ function PantryPlanner({
             {result.meals.map((meal) => {
               const done = logged.has(meal.id);
               return (
-                <li key={meal.id} className="rounded-[22px] bg-canvas p-4">
+                <li key={meal.id} className="rounded-[24px] bg-canvas p-4">
                   <p className="text-[16px] font-semibold leading-snug text-ink">{meal.name}</p>
                   <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-muted">
                     <span className="inline-flex items-center gap-1">
@@ -936,7 +936,7 @@ function ScanResult({
           className="h-40 w-full rounded-2xl object-cover"
         />
       )}
-      <p className="mt-4 text-[19px] font-semibold leading-tight text-ink">{result.food_name}</p>
+      <p className="mt-4 text-[20px] font-semibold leading-tight text-ink">{result.food_name}</p>
       {result.estimated_portion && (
         <p className="mt-0.5 text-[13px] text-muted">Porsi: {result.estimated_portion}</p>
       )}
@@ -944,7 +944,7 @@ function ScanResult({
       <div className="mt-4 rounded-2xl bg-canvas p-4">
         <p className="tabular-nums text-[34px] font-bold leading-none text-ink">
           {Math.round(result.calories_kcal)}
-          <span className="ml-1.5 text-[14px] font-medium text-muted">kkal</span>
+          <span className="ml-1.5 text-[15px] font-medium text-muted">kkal</span>
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
           <Macro label="Protein" value={result.protein_g} />

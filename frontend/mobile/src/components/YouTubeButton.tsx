@@ -177,7 +177,7 @@ function VideoSheet({ query, onClose }: { query: string; onClose: () => void }) 
               href={youtubeSearchUrl(query)}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 flex h-12 items-center justify-center gap-2 rounded-full bg-brand-red text-[14px] font-semibold text-white"
+              className="mt-3 flex h-12 items-center justify-center gap-2 rounded-full bg-brand-red text-[15px] font-semibold text-white"
             >
               <PlayCircle className="h-5 w-5" aria-hidden />
               Cari di YouTube

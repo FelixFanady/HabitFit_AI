@@ -37,7 +37,7 @@ export function WeeklyChart({
             className="pointer-events-none absolute inset-x-0 border-t border-dashed border-brand-orange/70"
             style={{ bottom: 34 + targetPx }}
           >
-            <span className="absolute -top-4 right-0 text-[10px] font-semibold text-brand-orangeDark">
+            <span className="absolute -top-4 right-0 text-[11px] font-semibold text-brand-orangeDark">
               Target {targetKcal.toLocaleString("id-ID")}
             </span>
           </div>

@@ -25,8 +25,28 @@ export default {
         card: "0 1px 2px rgba(22,32,46,0.04), 0 8px 24px -12px rgba(22,32,46,0.10)",
         nav: "0 -8px 30px -12px rgba(22,32,46,0.18)",
       },
+      // `scale` ikut dianimasikan supaya efek tekan tombol (index.css) tetap halus pada tombol transition-colors.
+      transitionProperty: {
+        colors: "color, background-color, border-color, text-decoration-color, fill, stroke, scale",
+      },
+      // Ukuran teks bernama disamakan dengan skala iOS (11, 12, 13, 15, 16, 17, 20, 22, 28, 34).
+      fontSize: {
+        sm: ["15px", "20px"],
+        lg: ["17px", "24px"],
+        "4xl": ["34px", "40px"],
+      },
       fontFamily: {
-        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+        // Perangkat Apple memakai SF Pro bawaan sistem; perangkat lain memakai Inter (mirip SF Pro).
+        sans: [
+          "-apple-system",
+          "BlinkMacSystemFont",
+          '"SF Pro Text"',
+          '"SF Pro Display"',
+          '"Inter Variable"',
+          "Inter",
+          "system-ui",
+          "sans-serif",
+        ],
       },
     },
   },

@@ -92,7 +92,7 @@ export function NotificationSheet({
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden" />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-[19px] font-semibold text-ink">Notifikasi</h3>
+            <h3 className="text-[20px] font-semibold text-ink">Notifikasi</h3>
             <p className="mt-0.5 text-[13px] text-muted">
               {agendas.length === 0 ? "Belum ada agenda hari ini" : `${doneCount}/${agendas.length} agenda selesai hari ini`}
             </p>
@@ -143,7 +143,7 @@ export function NotificationSheet({
             aria-label="Pengingat agenda"
             disabled={busy || support === "unsupported"}
             onClick={toggle}
-            className={`mt-4 flex h-11 min-w-[132px] items-center justify-center rounded-full px-5 text-[14px] font-semibold disabled:opacity-50 ${
+            className={`mt-4 flex h-11 min-w-[132px] items-center justify-center rounded-full px-5 text-[15px] font-semibold disabled:opacity-50 ${
               active ? "bg-white text-brand-orangeDark" : "bg-brand-orange text-white active:bg-brand-orangeDark"
             }`}
           >
@@ -160,7 +160,7 @@ export function NotificationSheet({
               </span>
             </div>
             {upcoming.length === 0 ? (
-              <p className="rounded-[22px] bg-canvas px-4 py-4 text-[13px] text-muted">
+              <p className="rounded-[24px] bg-canvas px-4 py-4 text-[13px] text-muted">
                 Tidak ada agenda tersisa hari ini. Pengingat besok mengikuti agenda barumu.
               </p>
             ) : (
@@ -168,11 +168,11 @@ export function NotificationSheet({
                 {upcoming.map((item, i) => (
                   <div
                     key={item.id}
-                    className={`flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] px-4 ${
+                    className={`flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[24px] px-4 ${
                       i === 0 ? "bg-brand-orangeTint" : "bg-canvas"
                     }`}
                   >
-                    <span className="w-12 shrink-0 text-[14px] font-semibold tabular-nums text-ink">{item.timeLabel}</span>
+                    <span className="w-12 shrink-0 text-[15px] font-semibold tabular-nums text-ink">{item.timeLabel}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[15px] font-medium text-ink">{item.title}</p>
                       <p className="text-[12px] text-muted">{i === 0 ? "Paling dekat" : "Diingatkan tepat waktu"}</p>
@@ -185,7 +185,7 @@ export function NotificationSheet({
             <button
               type="button"
               onClick={sendTest}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-border text-[14px] font-semibold text-ink active:bg-canvas"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-border text-[15px] font-semibold text-ink active:bg-canvas"
             >
               <Send className="h-4 w-4" aria-hidden />
               {testSent ? "Terkirim, cek notifikasimu" : "Kirim notifikasi tes"}

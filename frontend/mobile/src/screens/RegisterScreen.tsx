@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { BrandHeader, FlatCard, MedicalDisclaimer } from "../components/ui";
 import type { AuthResult } from "../hooks/useHabitFitStore";
@@ -71,7 +71,7 @@ export function RegisterScreen({
         <span className="text-[11px] font-bold uppercase tracking-widest text-brand-orange">
           {isLogin ? "MASUK" : "DAFTAR AKUN"}
         </span>
-        <h1 className="mt-1 text-[26px] font-semibold leading-8 tracking-tight text-ink">
+        <h1 className="mt-1 text-[28px] font-semibold leading-8 tracking-tight text-ink">
           {isLogin ? "Selamat datang kembali" : "Mulai hidup lebih sehat"}
         </h1>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
@@ -215,6 +215,9 @@ export function RegisterScreen({
             Isi data profil contoh
           </button>
         )}
+      </div>
+      {/* Daftar: peringatan di tengah ruang kosong. Masuk: ruangnya lebar, jadi peringatan di dasar layar. */}
+      <div className={`flex flex-1 flex-col py-6 ${isLogin ? "justify-end" : "justify-center"}`}>
         <MedicalDisclaimer />
       </div>
     </div>

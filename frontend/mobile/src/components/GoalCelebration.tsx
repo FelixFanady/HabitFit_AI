@@ -35,7 +35,7 @@ export function GoalCelebration({
           <div aria-hidden className="absolute inset-3 rounded-full bg-brand-orangeTint" />
           <ShibaMascot pose="champion_hoverboard" size={240} priority className="relative" />
         </div>
-        <h2 id="goal-celebration-title" className="mt-3 text-[24px] font-semibold tracking-tight text-ink">
+        <h2 id="goal-celebration-title" className="mt-3 text-[22px] font-semibold tracking-tight text-ink">
           Target tercapai!
         </h2>
         <p className="mt-1.5 text-[15px] leading-relaxed text-muted">

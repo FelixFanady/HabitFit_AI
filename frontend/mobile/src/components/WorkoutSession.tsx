@@ -183,13 +183,13 @@ export function WorkoutSession({
           </p>
         ) : (
           <>
-            <p role="alert" className="mt-4 max-w-xs text-[14px] leading-snug text-ink">
+            <p role="alert" className="mt-4 max-w-xs text-[15px] leading-snug text-ink">
               {error}
             </p>
             <button
               type="button"
               onClick={() => void load()}
-              className="mt-4 flex h-12 items-center gap-2 rounded-full bg-brand-orange px-6 text-[14px] font-semibold text-white active:bg-brand-orangeDark"
+              className="mt-4 flex h-12 items-center gap-2 rounded-full bg-brand-orange px-6 text-[15px] font-semibold text-white active:bg-brand-orangeDark"
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
               Coba lagi
@@ -206,8 +206,8 @@ export function WorkoutSession({
     return (
       <div role="dialog" aria-modal="true" aria-label="Latihan selesai" className={`${shell} ${pad} items-center justify-center bg-canvas text-center`}>
         <ShibaMascot pose="celebrating_success" size={200} priority />
-        <h2 className="mt-3 text-[24px] font-semibold text-ink">Latihan selesai!</h2>
-        <p className="mt-1 text-[14px] text-muted">
+        <h2 className="mt-3 text-[22px] font-semibold text-ink">Latihan selesai!</h2>
+        <p className="mt-1 text-[15px] text-muted">
           {plan.exercises.length} gerakan · {formatClock(totalSeconds(steps))} menit
         </p>
         <button
@@ -263,10 +263,10 @@ export function WorkoutSession({
           >
             {isWork ? "Gerak" : "Istirahat"}
           </span>
-          <h2 className="mt-3 text-[26px] font-semibold leading-tight">
+          <h2 className="mt-3 text-[28px] font-semibold leading-tight">
             {isWork ? exercise.name : nextName ? `Siap: ${nextName}` : "Hampir selesai"}
           </h2>
-          <p className="mt-1 text-[14px] text-white/70">
+          <p className="mt-1 text-[15px] text-white/70">
             Set {step.set} dari {exercise.sets}
             {isWork && exercise.reps ? ` · ${exercise.reps}` : ""}
           </p>
@@ -296,7 +296,7 @@ export function WorkoutSession({
           </div>
 
           {isWork && exercise.tip && (
-            <p className="mt-6 max-w-xs text-[14px] leading-snug text-white/85">{exercise.tip}</p>
+            <p className="mt-6 max-w-xs text-[15px] leading-snug text-white/85">{exercise.tip}</p>
           )}
           <div className="mt-4">
             <TutorialLink query={exercise.youtubeQuery} label="Lihat cara di YouTube" dark />
@@ -363,7 +363,7 @@ export function WorkoutSession({
           </button>
         </div>
 
-        <div className="relative mt-4 overflow-hidden rounded-[26px] bg-gradient-to-br from-ink via-[#1d3358] to-brand-blue p-5 text-white">
+        <div className="relative mt-4 overflow-hidden rounded-[24px] bg-gradient-to-br from-ink via-[#1d3358] to-brand-blue p-5 text-white">
           <ShibaMascot
             pose="power_up_boost"
             size={130}
@@ -371,7 +371,7 @@ export function WorkoutSession({
             className="pointer-events-none absolute -bottom-2 right-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
           />
           <p className="text-[12px] font-semibold uppercase tracking-wider text-brand-orange">Fitness AI</p>
-          <h2 className="mt-1 max-w-[60%] text-[24px] font-semibold leading-tight">{plan.title}</h2>
+          <h2 className="mt-1 max-w-[60%] text-[22px] font-semibold leading-tight">{plan.title}</h2>
           <div className="mt-4 flex max-w-[64%] flex-wrap gap-1.5 text-[12px] font-semibold">
             <span className="flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1">
               <Clock className="h-3.5 w-3.5" aria-hidden />
@@ -386,7 +386,7 @@ export function WorkoutSession({
         </div>
 
         {plan.safetyNote && (
-          <div className="mt-3 flex items-start gap-2.5 rounded-[20px] bg-brand-greenTint px-4 py-3 text-[13px] leading-snug text-brand-green">
+          <div className="mt-3 flex items-start gap-2.5 rounded-[24px] bg-brand-greenTint px-4 py-3 text-[13px] leading-snug text-brand-green">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             {plan.safetyNote}
           </div>
@@ -395,7 +395,7 @@ export function WorkoutSession({
         <h3 className="mt-5 text-[16px] font-semibold text-ink">Gerakan</h3>
         <ol className="mt-3 flex flex-col gap-2.5">
           {plan.exercises.map((move, i) => (
-            <li key={`${move.name}-${i}`} className="flex items-center gap-3 rounded-[22px] bg-surface px-4 py-3 shadow-card">
+            <li key={`${move.name}-${i}`} className="flex items-center gap-3 rounded-[24px] bg-surface px-4 py-3 shadow-card">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orangeTint text-[13px] font-semibold text-brand-orange">
                 {i + 1}
               </span>

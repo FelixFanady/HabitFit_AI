@@ -49,7 +49,7 @@ export function PlanSummaryScreen({
         <span className="text-[11px] font-bold uppercase tracking-wider text-brand-orange">
           KESIMPULAN
         </span>
-        <h1 className="mt-1 text-[26px] font-semibold tracking-tight text-ink">
+        <h1 className="mt-1 text-[28px] font-semibold tracking-tight text-ink">
           Rencanamu sudah siap
         </h1>
       </div>
@@ -137,9 +137,10 @@ export function PlanSummaryScreen({
         </div>
       </FlatCard>
 
-      <MedicalDisclaimer />
+      {/* mt-auto: peringatan turun ke bawah, tepat di atas tombol, tanpa celah kosong. */}
+      <MedicalDisclaimer className="mt-auto pt-2" />
 
-      <div className="sticky bottom-0 -mx-4 mt-auto grid grid-cols-2 gap-3 bg-canvas/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-4 grid grid-cols-2 gap-3 bg-canvas/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <button
           type="button"
           onClick={onEditData}
@@ -180,7 +181,7 @@ function ConsensusRow({
         {icon}
       </div>
       <div className="min-w-0 flex-1">
-        <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+        <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
           {agent}
         </span>
         <p className="break-words text-sm font-semibold leading-snug text-ink">{clipText(title)}</p>

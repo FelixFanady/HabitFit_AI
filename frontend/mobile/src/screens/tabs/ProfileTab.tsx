@@ -78,7 +78,7 @@ export function ProfileTab({
       {/* Rencana aktif */}
       <section data-tour="profil-plan" className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold tracking-tight text-ink">Rencana Aktif</h2>
+          <h2 className="text-[17px] font-semibold tracking-tight text-ink">Rencana Aktif</h2>
           <span
             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
               aiPlan?.source === "ai"
@@ -119,7 +119,7 @@ export function ProfileTab({
             iconClass="bg-brand-redTint text-brand-red"
           />
         </div>
-        <div className="flex items-center gap-3 rounded-[22px] bg-surface px-4 py-3.5 shadow-card">
+        <div className="flex items-center gap-3 rounded-[24px] bg-surface px-4 py-3.5 shadow-card">
           <IconDot className="h-10 w-10 bg-brand-redTint text-brand-red">
             <ShieldCheck className="h-[18px] w-[18px]" />
           </IconDot>
@@ -138,7 +138,7 @@ export function ProfileTab({
       <section data-tour="profil-data" className="flex flex-col gap-3">
         <SectionTitle title="Data Personal" />
         <FlatCard className="px-5 py-1">
-          <div className="divide-y divide-border text-[14px]">
+          <div className="divide-y divide-border text-[15px]">
             <ProfileRow
               label="Jenis kelamin"
               value={profile.sex === "male" ? "Laki-laki" : "Perempuan"}
@@ -209,7 +209,7 @@ export function ProfileTab({
         <button
           type="button"
           onClick={onShowIntro}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-surface text-[14px] font-semibold text-ink shadow-card active:bg-canvas"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-surface text-[15px] font-semibold text-ink shadow-card active:bg-canvas"
         >
           <ShibaMascot pose="friendly_greeting" size={28} />
           Lihat tutorial lagi
@@ -217,7 +217,7 @@ export function ProfileTab({
         <button
           type="button"
           onClick={onSignOut}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-semibold text-muted"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-muted"
         >
           <LogOut className="h-4 w-4" />
           Keluar
@@ -231,7 +231,7 @@ export function ProfileTab({
 
 function Chip({ value, label }: { value: string; label: string }) {
   return (
-    <div className="rounded-[18px] bg-surface px-3 py-3 text-center shadow-card">
+    <div className="rounded-[24px] bg-surface px-3 py-3 text-center shadow-card">
       <p className="tabular-nums text-[16px] font-semibold text-ink">{value}</p>
       <p className="text-[12px] text-muted">{label}</p>
     </div>

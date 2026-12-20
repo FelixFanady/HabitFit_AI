@@ -91,7 +91,7 @@ export function IntroScreen({
           <div aria-hidden className="absolute inset-4 rounded-full bg-brand-orangeTint" />
           <ShibaMascot pose={slide.pose} size={260} priority className="relative" />
         </div>
-        <h1 className="mt-6 text-[26px] font-semibold leading-8 tracking-tight text-ink">
+        <h1 className="mt-6 text-[28px] font-semibold leading-8 tracking-tight text-ink">
           {slide.title}
         </h1>
         <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-muted">{slide.body}</p>

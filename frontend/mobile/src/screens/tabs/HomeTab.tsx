@@ -103,7 +103,7 @@ export function HomeTab({
             type="button"
             aria-label={notificationsOn ? `Notifikasi aktif, ${upcoming.length} pengingat tersisa` : "Notifikasi"}
             onClick={onOpenNotifications}
-            className={`relative flex h-11 w-11 items-center justify-center rounded-full shadow-card transition-colors ${
+            className={`relative flex h-12 w-12 items-center justify-center rounded-full shadow-card transition-colors ${
               notificationsOn ? "bg-brand-orange text-white" : "bg-surface text-ink"
             }`}
           >
@@ -111,7 +111,7 @@ export function HomeTab({
             {notificationsOn && upcoming.length > 0 && (
               <span
                 aria-hidden
-                className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-canvas"
+                className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-ink px-1 text-[11px] font-bold tabular-nums text-white ring-2 ring-canvas"
               >
                 {upcoming.length}
               </span>
@@ -121,7 +121,7 @@ export function HomeTab({
             type="button"
             aria-label="Profil"
             onClick={() => onSwitchTab("profil")}
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-brand-orange to-brand-orangeDark text-xl font-semibold text-white ring-4 ring-surface"
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-brand-orange to-brand-orangeDark text-[17px] font-semibold text-white shadow-card"
           >
             {initial}
           </button>
@@ -187,7 +187,7 @@ export function HomeTab({
           <span className="relative inline-flex rounded-lg bg-brand-orange px-2.5 py-1 text-[12px] font-medium">
             Kurang {remainingKg} kg lagi
           </span>
-          <p className="relative mt-3 text-[26px] font-semibold leading-[30px]">
+          <p className="relative mt-3 text-[28px] font-semibold leading-[30px]">
             Menuju
             <br />
             {Math.round(profile.targetWeightKg)} KG
@@ -208,7 +208,7 @@ export function HomeTab({
           <p className="text-[13px] font-semibold text-brand-blue">
             {aiPlan?.source === "local" ? "Simulasi lokal" : "Coordinator AI"}
           </p>
-          <p data-coordinator-message className="mt-0.5 break-words text-[14px] leading-snug text-ink">
+          <p data-coordinator-message className="mt-0.5 break-words text-[15px] leading-snug text-ink">
             {coordinatorLine(coordinatorBanner)}
           </p>
           {aiPlan?.source === "local" && (
@@ -223,7 +223,7 @@ export function HomeTab({
                   Berikutnya · {nextAgenda.timeLabel}
                 </p>
                 {/* Kalimat agenda tampil utuh, turun ke baris berikutnya bila panjang */}
-                <p className="break-words text-[14px] font-medium leading-snug text-ink">
+                <p className="break-words text-[15px] font-medium leading-snug text-ink">
                   {nextAgenda.title}
                 </p>
               </div>
@@ -269,7 +269,7 @@ export function HomeTab({
           onAction={() => onSwitchTab("jadwal")}
         />
         {agendas.length === 0 ? (
-          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
+          <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
             Belum ada agenda. Susun rencana dari tab Profil, atau tambah agenda manual di tab Jadwal.
           </p>
         ) : (
@@ -279,7 +279,7 @@ export function HomeTab({
                 key={item.id}
                 type="button"
                 onClick={() => onToggleAgenda(item.id)}
-                className="flex h-[70px] w-full shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 text-left shadow-card"
+                className="flex h-[70px] w-full shrink-0 snap-start items-center gap-3.5 rounded-[24px] bg-surface px-4 text-left shadow-card"
               >
                 <span
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors ${
@@ -324,7 +324,7 @@ function Metric({ value, unit, label }: { value: string; unit: string; label: st
   return (
     <div className="min-w-0">
       <p className="flex items-baseline gap-1">
-        <span className="tabular-nums text-[19px] font-semibold text-ink">{value}</span>
+        <span className="tabular-nums text-[20px] font-semibold text-ink">{value}</span>
         <span className="text-[11px] text-ink/70">{unit}</span>
       </p>
       <p className="truncate text-[12px] text-muted">{label}</p>

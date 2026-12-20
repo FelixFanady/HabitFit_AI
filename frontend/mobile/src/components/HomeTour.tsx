@@ -161,7 +161,7 @@ export function HomeTour({
       )}
 
       <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-md px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div key={index} className="shiba-in relative rounded-[26px] bg-surface px-5 pb-4 pt-5 shadow-card">
+        <div key={index} className="shiba-in relative rounded-[24px] bg-surface px-5 pb-4 pt-5 shadow-card">
           <ShibaMascot
             pose={step.pose}
             size={112}
@@ -171,8 +171,8 @@ export function HomeTour({
           <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-orange">
             {index + 1} dari {steps.length}
           </p>
-          <h2 className="mt-0.5 pr-24 text-[19px] font-semibold leading-tight text-ink">{step.title}</h2>
-          <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{step.body}</p>
+          <h2 className="mt-0.5 pr-24 text-[20px] font-semibold leading-tight text-ink">{step.title}</h2>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{step.body}</p>
 
           <div className="mt-4 flex items-center gap-2">
             {!isLast && (
@@ -199,7 +199,7 @@ export function HomeTour({
               type="button"
               onClick={next}
               autoFocus
-              className="flex h-12 min-w-[120px] items-center justify-center gap-2 rounded-full bg-brand-orange px-5 text-[14px] font-semibold text-white active:bg-brand-orangeDark"
+              className="flex h-12 min-w-[120px] items-center justify-center gap-2 rounded-full bg-brand-orange px-5 text-[15px] font-semibold text-white active:bg-brand-orangeDark"
             >
               {isLast ? "Selesai" : "Lanjut"}
               <ArrowRight className="h-4 w-4" aria-hidden />

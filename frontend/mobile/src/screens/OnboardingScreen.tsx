@@ -192,7 +192,7 @@ export function OnboardingScreen({
                 <ShieldCheck className="h-4 w-4" />
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-brand-blue">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-brand-blue">
                   Medical AI Agent
                 </span>
                 <p className="mt-0.5 text-xs leading-relaxed text-ink">
@@ -257,7 +257,7 @@ export function OnboardingScreen({
                     onClick={() =>
                       onChangeProfile((p) => ({ ...p, activityLevel: act.id }))
                     }
-                    className={`flex items-center justify-between rounded-[22px] border bg-surface shadow-card p-3.5 text-left transition-colors ${
+                    className={`flex items-center justify-between rounded-[24px] border bg-surface shadow-card p-3.5 text-left transition-colors ${
                       selected ? "border-brand-orange ring-1 ring-brand-orange" : "border-transparent"
                     }`}
                   >
@@ -361,7 +361,7 @@ export function OnboardingScreen({
                   key={g.id}
                   type="button"
                   onClick={() => onChangeProfile((p) => ({ ...p, goal: g.id }))}
-                  className={`flex items-center justify-between rounded-[22px] border bg-surface shadow-card p-3.5 text-left ${
+                  className={`flex items-center justify-between rounded-[24px] border bg-surface shadow-card p-3.5 text-left ${
                     selected ? "border-brand-orange ring-1 ring-brand-orange" : "border-transparent"
                   }`}
                 >
@@ -463,7 +463,7 @@ function MetricBox({
 }) {
   return (
     <div>
-      <label className="text-[10px] font-bold uppercase text-muted">{label}</label>
+      <label className="text-[11px] font-bold uppercase text-muted">{label}</label>
       <div className="relative mt-1.5">
         <NumberField
           value={value}
@@ -527,7 +527,7 @@ function ChipGroup({
           {icon}
           {title}
         </span>
-        <span className="text-[10px] font-medium text-muted">Multi-pilih</span>
+        <span className="text-[11px] font-medium text-muted">Multi-pilih</span>
       </div>
       <div className="flex flex-wrap gap-2">
         {options.map((opt) => {

@@ -182,7 +182,7 @@ export function WheelTimePicker({
 
             <div className="mt-3 flex items-center gap-2">
               <Wheel label="Jam" values={HOURS} value={hour} onChange={setHour} />
-              <span aria-hidden className="pt-5 text-[26px] font-semibold text-ink">
+              <span aria-hidden className="pt-5 text-[28px] font-semibold text-ink">
                 :
               </span>
               <Wheel label="Menit" values={MINUTES} value={minute} onChange={setMinute} />

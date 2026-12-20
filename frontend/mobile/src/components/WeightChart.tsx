@@ -79,7 +79,7 @@ export function WeightChart({
         <div>
           <p className="text-[12px] text-muted">{selected.dateLabel}</p>
           <p className="tabular-nums text-[28px] font-semibold leading-tight text-ink">
-            {fmt(selected.weightKg)} <span className="text-[14px] font-medium text-muted">kg</span>
+            {fmt(selected.weightKg)} <span className="text-[15px] font-medium text-muted">kg</span>
           </p>
         </div>
         <div className="flex flex-col items-end gap-1 text-right">

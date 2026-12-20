@@ -21,6 +21,7 @@ import {
   SectionTitle,
   StatTile,
 } from "../../components/ui";
+import { ConfirmSheet } from "../../components/ConfirmSheet";
 import { ScrollList } from "../../components/ScrollList";
 import { WeeklyChart } from "../../components/WeeklyChart";
 import { WeightChart } from "../../components/WeightChart";
@@ -74,6 +75,8 @@ export function ProgressTab({
   const [weightInput, setWeightInput] = useState(latestWeight.toFixed(1));
   const [weightError, setWeightError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  /** Berat yang menunggu konfirmasi karena berubah lebih dari 5 kg. */
+  const [pendingWeight, setPendingWeight] = useState<{ value: number; diff: number } | null>(null);
 
   const todayIso = todayISO();
   const todayEntry = weightHistory.find((w) => w.isoDate === todayIso);
@@ -105,13 +108,17 @@ export function ProgressTab({
     const earlier = weightHistory.filter((w) => w.isoDate !== todayIso);
     const previous = earlier[earlier.length - 1]?.weightKg;
     if (previous !== undefined && Math.abs(parsed - previous) > 5) {
-      // Perubahan lebih dari 5 kg sejak catatan terakhir hampir pasti salah ketik.
-      if (!window.confirm(`Berat berubah ${fmt(Math.abs(parsed - previous))} kg dari catatan terakhir. Simpan?`)) {
-        return;
-      }
+      // Perubahan lebih dari 5 kg sejak catatan terakhir hampir pasti salah ketik, jadi minta konfirmasi.
+      setWeightError(null);
+      setPendingWeight({ value: Math.round(parsed * 10) / 10, diff: Math.abs(parsed - previous) });
+      return;
     }
+    commitWeight(Math.round(parsed * 10) / 10);
+  };
+
+  const commitWeight = (value: number) => {
     setWeightError(null);
-    onSaveWeight(Math.round(parsed * 10) / 10);
+    onSaveWeight(value);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 1800);
   };
@@ -143,10 +150,10 @@ export function ProgressTab({
       <div data-tour="progres-summary" className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[17px] text-ink">Berat Saat Ini</p>
-          <p className="mt-1 tabular-nums text-[38px] font-semibold leading-none tracking-tight text-ink">
+          <p className="mt-1 tabular-nums text-[34px] font-semibold leading-none tracking-tight text-ink">
             {fmt(latestWeight)} Kg
           </p>
-          <div className="mt-4 flex flex-col gap-2.5 text-[14px] text-ink/80">
+          <div className="mt-4 flex flex-col gap-2.5 text-[15px] text-ink/80">
             <span className="flex items-center gap-2">
               <Target className="h-[18px] w-[18px] text-brand-blue" />
               Target {Math.round(targetW)} kg
@@ -163,7 +170,7 @@ export function ProgressTab({
       {/* Tiga chip */}
       <div className="grid grid-cols-[1fr_1.55fr_1fr] gap-2">
         <Chip value={`${Math.round(startW)} Kg`} label="Berat awal" />
-        <div className="flex items-center gap-2.5 rounded-[18px] bg-surface px-3 py-3 shadow-card">
+        <div className="flex items-center gap-2.5 rounded-[24px] bg-surface px-3 py-3 shadow-card">
           <IconDot className="h-8 w-8 bg-brand-blueTint text-brand-blue">
             <TrendingDown className="h-4 w-4" />
           </IconDot>
@@ -211,7 +218,7 @@ export function ProgressTab({
           />
         </div>
         {(isFuture || !intake || selectedWeight) && (
-          <p className="rounded-2xl bg-surface px-4 py-3 text-[13px] text-muted shadow-card">
+          <p className="rounded-[24px] bg-surface px-4 py-3 text-[13px] text-muted shadow-card">
             {isFuture
               ? "Tanggal ini belum terjadi."
               : [
@@ -265,7 +272,7 @@ export function ProgressTab({
             )}
           </div>
           {weeklyReviewLoading && !weeklyReview ? (
-            <p role="status" className="mt-3 text-[14px] text-white/85">
+            <p role="status" className="mt-3 text-[15px] text-white/85">
               Progress AI sedang menilai minggumu...
             </p>
           ) : weeklyReview ? (
@@ -377,7 +384,7 @@ export function ProgressTab({
       <section data-tour="progres-history" className="flex flex-col gap-3">
         <SectionTitle title={`Riwayat (${history.length})`} />
         {history.length === 0 && (
-          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
+          <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
             Belum ada catatan berat.
           </p>
         )}
@@ -385,7 +392,7 @@ export function ProgressTab({
           {history.map((entry) => (
             <div
               key={entry.id}
-              className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[22px] bg-surface px-4 shadow-card"
+              className="flex h-[70px] shrink-0 snap-start items-center gap-3.5 rounded-[24px] bg-surface px-4 shadow-card"
             >
               <IconDot className="h-10 w-10 bg-brand-blueTint text-brand-blue">
                 <History className="h-[18px] w-[18px]" />
@@ -409,6 +416,21 @@ export function ProgressTab({
           ))}
         </ScrollList>
       </section>
+
+      {pendingWeight && (
+        <ConfirmSheet
+          title="Simpan berat ini?"
+          message={`Berat berubah ${fmt(pendingWeight.diff)} kg dari catatan terakhir. Pastikan tidak salah ketik.`}
+          confirmLabel={`Simpan ${fmt(pendingWeight.value)} kg`}
+          cancelLabel="Periksa lagi"
+          onConfirm={() => {
+            const value = pendingWeight.value;
+            setPendingWeight(null);
+            commitWeight(value);
+          }}
+          onCancel={() => setPendingWeight(null)}
+        />
+      )}
     </div>
   );
 }
@@ -427,7 +449,7 @@ function WeekStat({ value, unit, label }: { value: string; unit: string; label: 
 
 function Chip({ value, label }: { value: string; label: string }) {
   return (
-    <div className="rounded-[18px] bg-surface px-3 py-3 shadow-card">
+    <div className="rounded-[24px] bg-surface px-3 py-3 shadow-card">
       <p className="tabular-nums text-[16px] font-semibold text-ink">{value}</p>
       <p className="truncate text-[12px] text-muted">{label}</p>
     </div>

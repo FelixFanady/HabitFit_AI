@@ -243,7 +243,7 @@ export function ScheduleTab({
           </span>
         )}
         <span
-          className={`flex h-9 w-9 items-center justify-center rounded-full text-[14px] tabular-nums ${
+          className={`flex h-9 w-9 items-center justify-center rounded-full text-[15px] tabular-nums ${
             compact && active
               ? "bg-brand-orange font-semibold text-white"
               : active
@@ -354,7 +354,7 @@ export function ScheduleTab({
       {/* Jadwal hari terpilih: isi utama, tampil penuh tanpa scroll di dalam */}
       <section data-tour="jadwal-day" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[18px] font-semibold tracking-tight text-ink">
+          <h2 className="text-[17px] font-semibold tracking-tight text-ink">
             {isToday ? "Hari ini" : selectedWeekday}, {selected.getDate()} {MONTHS[selected.getMonth()]}
           </h2>
           {isToday && agendaRows.length > 0 && (
@@ -364,7 +364,7 @@ export function ScheduleTab({
           )}
         </div>
         {rows.length === 0 ? (
-          <p className="rounded-[22px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
+          <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
             {isTodayOrFuture
               ? "Belum ada saran untuk hari ini. Susun rencana agar kelima agen mengisi jadwalmu."
               : "Riwayat hari yang sudah lewat tidak disimpan di jadwal. Lihat tab Progres untuk catatanmu."}
@@ -407,7 +407,7 @@ export function ScheduleTab({
                   )}
                 </>
               );
-              const cardClass = `mb-2.5 flex w-full items-center gap-3 rounded-[20px] bg-surface px-4 py-3 text-left shadow-card ${
+              const cardClass = `mb-2.5 flex w-full items-center gap-3 rounded-[24px] bg-surface px-4 py-3 text-left shadow-card ${
                 isNext ? "ring-2 ring-brand-orange/50" : ""
               }`;
               return (
@@ -450,7 +450,7 @@ export function ScheduleTab({
       <section data-tour="jadwal-weekly" className="flex flex-col gap-3">
         <SectionTitle title={`Latihan Mingguan (${weeklyRoutines.length})`} />
         {weeklyRoutines.length === 0 ? (
-          <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">
+          <div className="rounded-[24px] bg-surface px-4 py-4 shadow-card">
             <p className="text-[13px] leading-relaxed text-muted">
               Fitness AI belum menyusun jadwal mingguan. Rencana yang dibuat sebelum fitur ini ada tidak
               memilikinya.
@@ -475,7 +475,7 @@ export function ScheduleTab({
                   disabled={!onOpenWorkout}
                   onClick={() => onOpenWorkout?.(r)}
                   aria-label={`Mulai latihan ${r.title}, ${r.dayOfWeek} ${r.timeLabel}, ${r.durationMinutes} menit`}
-                  className={`flex w-[190px] shrink-0 snap-start flex-col rounded-[22px] bg-surface p-4 text-left shadow-card active:bg-canvas ${
+                  className={`flex w-[190px] shrink-0 snap-start flex-col rounded-[24px] bg-surface p-4 text-left shadow-card active:bg-canvas ${
                     isTodayRoutine ? "ring-2 ring-brand-orange/50" : ""
                   }`}
                 >
@@ -513,7 +513,7 @@ export function ScheduleTab({
       {/* Saran 5 AI: chip kata kunci, ketuk untuk penjelasan */}
       <section data-tour="jadwal-ai" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[18px] font-semibold tracking-tight text-ink">Saran dari 5 AI</h2>
+          <h2 className="text-[17px] font-semibold tracking-tight text-ink">Saran dari 5 AI</h2>
           {aiPlan && (
             <span className="flex items-center gap-1 text-[12px] text-muted">
               <Sparkles className="h-3.5 w-3.5 text-brand-orange" aria-hidden />
@@ -532,10 +532,10 @@ export function ScheduleTab({
                   type="button"
                   onClick={() => setOpenSuggestion(item)}
                   aria-label={`${item.label}: ${keyword || "Belum ada saran"}. Lihat penjelasan`}
-                  className="flex w-[160px] shrink-0 snap-start flex-col rounded-[20px] bg-surface px-3.5 py-3 text-left shadow-card active:bg-canvas"
+                  className="flex w-[160px] shrink-0 snap-start flex-col rounded-[24px] bg-surface px-3.5 py-3 text-left shadow-card active:bg-canvas"
                 >
                   <span className={`text-[11px] font-semibold ${meta.textClass}`}>{item.label}</span>
-                  <span className="mt-1 line-clamp-2 text-[14px] font-medium leading-snug text-ink">
+                  <span className="mt-1 line-clamp-2 text-[15px] font-medium leading-snug text-ink">
                     {keyword || "Belum ada saran"}
                   </span>
                 </button>
@@ -543,7 +543,7 @@ export function ScheduleTab({
             })}
           </div>
         ) : (
-          <div className="rounded-[22px] bg-surface px-4 py-4 shadow-card">
+          <div className="rounded-[24px] bg-surface px-4 py-4 shadow-card">
             <p className="text-[13px] leading-relaxed text-muted">
               Belum ada saran. Susun rencana agar kelima agen mengisi jadwalmu.
             </p>
@@ -560,7 +560,7 @@ export function ScheduleTab({
 
       {openSuggestion && aiPlan && (
         <BottomSheet title={AGENT_META[openSuggestion.agent].fullName} onClose={() => setOpenSuggestion(null)}>
-          <p className="text-[19px] font-semibold leading-tight text-ink">
+          <p className="text-[20px] font-semibold leading-tight text-ink">
             {planKeyword(aiPlan, openSuggestion.field) || "Belum ada saran"}
           </p>
           {SUGGESTION_DETAILS[openSuggestion.field](aiPlan).length > 0 ? (
@@ -568,7 +568,7 @@ export function ScheduleTab({
               {SUGGESTION_DETAILS[openSuggestion.field](aiPlan)
                 .slice(0, 4)
                 .map((line) => (
-                  <li key={line} className="flex gap-2.5 rounded-2xl bg-canvas px-4 py-3 text-[14px] leading-snug text-ink">
+                  <li key={line} className="flex gap-2.5 rounded-2xl bg-canvas px-4 py-3 text-[15px] leading-snug text-ink">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-green" aria-hidden />
                     {line}
                   </li>

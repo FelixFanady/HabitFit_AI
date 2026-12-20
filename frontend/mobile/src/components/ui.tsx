@@ -8,7 +8,7 @@ export function BrandHeader({ subtitle }: { subtitle?: string }) {
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-orange text-white">
         <Activity className="h-5 w-5" />
       </div>
-      <span className="text-[18px] font-bold tracking-tight text-ink">HabitFit</span>
+      <span className="text-[17px] font-bold tracking-tight text-ink">HabitFit</span>
       {subtitle && (
         <span className="text-xs font-medium text-muted">| {subtitle}</span>
       )}
@@ -40,7 +40,7 @@ export function SectionTitle({
 }) {
   return (
     <div className="flex items-center justify-between">
-      <h2 className="text-[18px] font-semibold tracking-tight text-ink">{title}</h2>
+      <h2 className="text-[17px] font-semibold tracking-tight text-ink">{title}</h2>
       {actionLabel && (
         <button
           type="button"
@@ -74,7 +74,7 @@ export function ScreenHeader({
         type="button"
         aria-label="Kembali"
         onClick={onBack}
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-surface text-ink shadow-card active:scale-95"
+        className="flex h-12 w-12 items-center justify-center rounded-full bg-surface text-ink shadow-card"
       >
         <ChevronLeft className="h-5 w-5" />
       </button>
@@ -84,7 +84,7 @@ export function ScreenHeader({
           type="button"
           aria-label={actionLabel}
           onClick={onAction}
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-surface text-ink shadow-card active:scale-95"
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-surface text-ink shadow-card"
         >
           {actionIcon}
         </button>
@@ -183,7 +183,7 @@ export function StatTile({
   iconClass?: string;
 }) {
   return (
-    <div className="rounded-[22px] bg-surface p-4 shadow-card">
+    <div className="rounded-[24px] bg-surface p-4 shadow-card">
       <div className="flex items-start justify-between gap-2">
         <span className="text-[13px] text-muted">{label}</span>
         <IconDot className={iconClass}>{icon}</IconDot>
@@ -237,7 +237,7 @@ export function ProgressRing({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="tabular-nums text-[26px] font-semibold leading-none text-ink">
+        <span className="tabular-nums text-[28px] font-semibold leading-none text-ink">
           {Math.round(pct)}%
         </span>
         <span className="mt-1.5 text-[13px] text-muted">{label}</span>
@@ -256,7 +256,7 @@ export function AgentPill({
   const meta = AGENT_META[agent];
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[10px] font-semibold ${meta.badgeBgClass} ${meta.textClass}`}
+      className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold ${meta.badgeBgClass} ${meta.textClass}`}
     >
       {customLabel || meta.label}
     </span>
@@ -292,7 +292,7 @@ export function OnboardingHeader({
         </span>
         <span className="text-[12px] font-medium text-muted">{rightLabel}</span>
       </div>
-      <h1 className="mt-4 text-[26px] font-semibold leading-8 tracking-tight text-ink">
+      <h1 className="mt-4 text-[28px] font-semibold leading-8 tracking-tight text-ink">
         {title}
       </h1>
       <p className="mt-1.5 text-sm leading-5 text-muted">{subtitle}</p>
@@ -345,10 +345,10 @@ export function CalorieRingSvg({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center px-1 text-center">
-        <span className="tabular-nums text-[18px] font-semibold leading-none text-ink">
+        <span className="tabular-nums text-[17px] font-semibold leading-none text-ink">
           {consumed}
         </span>
-        <span className="mt-1 text-[10px] leading-tight text-muted">{subLabel}</span>
+        <span className="mt-1 text-[11px] leading-tight text-muted">{subLabel}</span>
       </div>
     </div>
   );
@@ -366,7 +366,7 @@ export function InstallPwaBanner({
 }) {
   if (!canInstall) return null;
   return (
-    <div className="mb-4 flex items-center justify-between gap-2 rounded-[20px] bg-surface px-3.5 py-3 shadow-card">
+    <div className="mb-4 flex items-center justify-between gap-2 rounded-[24px] bg-surface px-3.5 py-3 shadow-card">
       <div className="flex min-w-0 items-center gap-2.5">
         <IconDot className="bg-brand-blueTint text-brand-blue">
           <Download className="h-3.5 w-3.5" />
@@ -398,11 +398,45 @@ export function InstallPwaBanner({
 
 
 /** Penafian medis. Wajib tampil di setiap layar yang menampilkan rekomendasi. */
+/**
+ * Lebar paragraf dipersempit sampai baris terpanjangnya, supaya sisa kosong di
+ * kanan teks rata kiri tidak membuat blok ikon + teks terlihat bergeser ke kiri.
+ */
+function useFitTextWidth<T extends HTMLElement>() {
+  const ref = React.useRef<T>(null);
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    const container = el?.parentElement?.parentElement;
+    if (!el || !container) return;
+    const fit = () => {
+      el.style.width = "";
+      const range = document.createRange();
+      // Lingkungan tanpa layout (mis. jsdom saat tes) tidak punya getClientRects.
+      if (typeof range.getClientRects !== "function") return;
+      range.selectNodeContents(el);
+      const left = el.getBoundingClientRect().left;
+      let right = 0;
+      for (const rect of Array.from(range.getClientRects())) right = Math.max(right, rect.right - left);
+      if (right > 0) el.style.width = `${Math.ceil(right)}px`;
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+  return ref;
+}
+
 export function MedicalDisclaimer({ className = "" }: { className?: string }) {
+  const textRef = useFitTextWidth<HTMLParagraphElement>();
   return (
-    <div className={`flex items-start justify-center gap-1.5 text-center ${className}`}>
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
-      <p className="max-w-xs text-xs leading-relaxed text-muted">
+    <div
+      className={`mx-auto flex w-fit max-w-[24rem] items-center gap-3 px-2 text-muted ${className}`}
+    >
+      {/* Ikon di kiri, sejajar tengah dengan blok teks; teks rata kiri di sebelah kanannya. */}
+      <Info className="h-5 w-5 shrink-0" aria-hidden />
+      <p ref={textRef} className="text-pretty text-left text-xs leading-relaxed">
         HabitFit adalah pendamping gaya hidup preventif, bukan alat diagnosis atau pengganti saran
         dokter dan ahli gizi. Konsultasikan kondisi medis dengan tenaga kesehatan.
       </p>
@@ -415,7 +449,7 @@ export function OfflineBanner({ online }: { online: boolean }) {
   return (
     <div
       role="status"
-      className="mb-4 flex items-center gap-2 rounded-[20px] bg-brand-orangeTint px-3.5 py-2.5 text-xs font-medium text-brand-orangeDark"
+      className="mb-4 flex items-center gap-2 rounded-[24px] bg-brand-orangeTint px-3.5 py-2.5 text-xs font-medium text-brand-orangeDark"
     >
       <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
       Kamu sedang offline. Perubahan tersimpan di perangkat dan dikirim saat online. Fitur AI butuh koneksi internet.
