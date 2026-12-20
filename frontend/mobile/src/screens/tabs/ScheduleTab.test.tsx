@@ -9,10 +9,12 @@ import type { AiPlan, WeeklyRoutine } from "../../types/habitfit";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const today = weekdayName(new Date());
+// Selalu berbeda dari hari ini, supaya hanya satu latihan yang jatuh "Hari ini" (dulu "Minggu" tetap, gagal tiap Minggu).
+const tomorrow = weekdayName(new Date(Date.now() + 24 * 60 * 60 * 1000));
 
 const routines: WeeklyRoutine[] = [
   { id: "r1", title: "Jogging pagi AI", dayOfWeek: today, timeLabel: "06.00", durationMinutes: 35, icon: "run" },
-  { id: "r2", title: "Sepeda santai AI", dayOfWeek: "Minggu", timeLabel: "07.00", durationMinutes: 40, icon: "bike" },
+  { id: "r2", title: "Sepeda santai AI", dayOfWeek: tomorrow, timeLabel: "07.00", durationMinutes: 40, icon: "bike" },
 ];
 
 const plan: AiPlan = {
