@@ -271,10 +271,20 @@ export function ProgressTab({
               </button>
             )}
           </div>
-          {weeklyReviewLoading && !weeklyReview ? (
-            <p role="status" className="mt-3 text-[15px] text-white/85">
-              Progress AI sedang menilai minggumu...
-            </p>
+          {weeklyReviewLoading ? (
+            // Skeleton: kerangka ringkasan, chip sorotan, dan kotak fokus di posisi aslinya, juga saat dimuat ulang.
+            <div role="status" aria-label="Progress AI sedang menilai minggumu" className="mt-3 animate-pulse motion-reduce:animate-none">
+              <div aria-hidden>
+                <div className="h-4 w-full rounded-full bg-white/15" />
+                <div className="mt-2 h-4 w-4/5 rounded-full bg-white/15" />
+                <div className="mt-3 flex gap-1.5">
+                  <div className="h-6 w-20 rounded-full bg-white/15" />
+                  <div className="h-6 w-24 rounded-full bg-white/15" />
+                  <div className="h-6 w-16 rounded-full bg-white/15" />
+                </div>
+                <div className="mt-3 h-14 w-full rounded-2xl bg-white/10" />
+              </div>
+            </div>
           ) : weeklyReview ? (
             <>
               <p className="mt-3 text-[15px] font-medium leading-snug">{weeklyReview.summary}</p>

@@ -12,28 +12,28 @@ export const TAB_TOURS: Record<MainTab, TourStep[]> = {
       body: "Kalori dan protein yang sudah kamu makan hari ini, dibanding targetmu.",
     },
     {
-      target: "nutri-log",
-      pose: "approved_thumbs_up",
-      title: "Catat makanan",
-      body: "Foto lewat Kamera atau Galeri, lalu AI menghitung gizinya. Bisa juga tambah manual.",
-    },
-    {
       target: "nutri-logged",
       pose: "inspecting_checklist",
       title: "Tercatat hari ini",
       body: "Semua makananmu hari ini. Ada tanda bila makanan kurang aman untukmu.",
     },
     {
-      target: "nutri-pantry",
-      pose: "analyzing_data",
-      title: "Siapkan Menu",
-      body: "Foto isi dapurmu atau ketik bahannya, lalu AI menyarankan menu yang bisa dimasak.",
-    },
-    {
       target: "nutri-suggest",
       pose: "cheering_megaphone",
       title: "Saran Nutrition AI",
       body: "Menu yang aman untukmu. Tekan + untuk langsung mencatatnya.",
+    },
+    {
+      target: "nutri-log",
+      pose: "approved_thumbs_up",
+      title: "Catat makanan",
+      body: "Foto lewat Kamera atau Galeri, lalu AI menghitung gizinya. Bisa juga tambah manual.",
+    },
+    {
+      target: "nutri-pantry",
+      pose: "analyzing_data",
+      title: "Siapkan Menu",
+      body: "Foto isi dapurmu atau ketik bahannya, lalu AI menyarankan menu yang bisa dimasak.",
     },
   ],
   jadwal: [

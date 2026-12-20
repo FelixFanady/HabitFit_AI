@@ -263,24 +263,15 @@ export function AgentPill({
   );
 }
 
-export function OnboardingHeader({
-  step,
-  rightLabel,
-  title,
-  subtitle,
-}: {
-  step: number;
-  rightLabel: string;
-  title: string;
-  subtitle: string;
-}) {
+/** Bar langkah Onboarding. Dirender di luar isi langkah supaya diam saat isi langkah bergeser. */
+export function OnboardingProgress({ step, rightLabel }: { step: number; rightLabel: string }) {
   return (
     <div className="flex flex-col">
       <div className="grid grid-cols-4 gap-1.5">
         {[1, 2, 3, 4].map((n) => (
           <div
             key={n}
-            className={`h-1.5 rounded-full transition-colors ${
+            className={`h-1.5 rounded-full transition-colors duration-300 ${
               n <= step ? "bg-brand-orange" : "bg-border"
             }`}
           />
@@ -292,6 +283,13 @@ export function OnboardingHeader({
         </span>
         <span className="text-[12px] font-medium text-muted">{rightLabel}</span>
       </div>
+    </div>
+  );
+}
+
+export function OnboardingHeader({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div className="flex flex-col">
       <h1 className="mt-4 text-[28px] font-semibold leading-8 tracking-tight text-ink">
         {title}
       </h1>

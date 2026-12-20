@@ -80,7 +80,12 @@ export function DeliberationScreen({
           const isMedical = msg.agent === "medical" && !unavailable;
           const isCoordinator = msg.agent === "coordinator";
           return (
-            <div key={idx} className="flex items-start gap-2.5">
+            <div
+              key={idx}
+              className="msg-enter flex items-start gap-2.5"
+              // Masuk bergantian dengan jeda 80 ms per kartu, jadi semua pesan tampil dalam < 1 detik.
+              style={{ animationDelay: `${idx * 80}ms` }}
+            >
               <div
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${meta.bgClass}`}
               >

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NumberField } from "../components/NumberField";
 import { WheelTimePicker } from "../components/WheelTimePicker";
 import {
@@ -13,7 +13,7 @@ import {
   TrendingDown,
   Utensils,
 } from "./onboardingIcons";
-import { BrandHeader, FlatCard, OnboardingHeader } from "../components/ui";
+import { BrandHeader, FlatCard, OnboardingHeader, OnboardingProgress } from "../components/ui";
 import { computeBmi } from "../lib/api";
 import type { UserProfile } from "../types/habitfit";
 
@@ -21,6 +21,7 @@ const ALLERGY_OPTIONS = ["Tidak ada", "Kacang", "Seafood", "Susu", "Telur", "Glu
 const CONDITION_OPTIONS = ["Tidak ada", "Maag", "Hipertensi", "Diabetes"];
 const MAX_CUSTOM_ENTRIES = 12;
 const MAX_ENTRY_LENGTH = 40;
+const STEP_LABELS = ["25% Selesai", "50% Selesai", "75% Selesai", "Langkah Terakhir"];
 
 export function OnboardingScreen({
   profile,
@@ -35,6 +36,15 @@ export function OnboardingScreen({
   const fmtKg = (n: number) => n.toFixed(1).replace(".", ",");
   const healthyRange = `${fmtKg(18.5 * heightM * heightM)}–${fmtKg(24.9 * heightM * heightM)} kg`;
   const [step, setStep] = useState(1);
+  // Arah perpindahan langkah: maju masuk dari kanan, mundur masuk dari kiri.
+  const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const stepAnim = direction === "forward" ? "step-in-forward" : "step-in-back";
+
+  // Setiap langkah dibuka dari atas, bukan dari posisi scroll langkah sebelumnya.
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [step]);
   const bmi = computeBmi(profile);
 
   const toggleMulti = (field: "foodAllergies" | "medicalHistory", value: string) => {
@@ -63,7 +73,7 @@ export function OnboardingScreen({
   };
 
   return (
-    <div className="mx-auto screen-pad flex min-h-dvh w-full max-w-md flex-col">
+    <div className="mx-auto screen-pad flex min-h-dvh w-full max-w-md flex-col overflow-x-clip pb-0">
       <div className="mb-4 flex items-center justify-between">
         <BrandHeader />
         <span className="inline-flex items-center gap-1 rounded-full bg-brand-blueTint px-2.5 py-1 text-[11px] font-semibold text-muted">
@@ -72,11 +82,12 @@ export function OnboardingScreen({
         </span>
       </div>
 
+      {/* Bar langkah di luar isi langkah, jadi ikut diam saat isi langkah bergeser. */}
+      <OnboardingProgress step={step} rightLabel={STEP_LABELS[step - 1]} />
+
       {step === 1 && (
-        <div className="flex flex-1 flex-col gap-5">
+        <div className={`flex flex-1 flex-col gap-5 ${stepAnim}`}>
           <OnboardingHeader
-            step={1}
-            rightLabel="25% Selesai"
             title="Profil dasar"
             subtitle="Dipakai untuk menghitung kebutuhan energi harianmu."
           />
@@ -96,7 +107,7 @@ export function OnboardingScreen({
                     key={g.id}
                     type="button"
                     onClick={() => onChangeProfile((p) => ({ ...p, sex: g.id }))}
-                    className={`h-10 rounded-full border text-xs font-semibold transition-colors ${
+                    className={`h-11 rounded-full border text-xs font-semibold transition-colors ${
                       selected
                         ? "border-brand-orange bg-brand-orange text-white"
                         : "border-border bg-surface text-ink"
@@ -158,10 +169,8 @@ export function OnboardingScreen({
       )}
 
       {step === 2 && (
-        <div className="flex flex-1 flex-col gap-5">
+        <div className={`flex flex-1 flex-col gap-5 ${stepAnim}`}>
           <OnboardingHeader
-            step={2}
-            rightLabel="50% Selesai"
             title="Kondisi kesehatan"
             subtitle="Pilih semua yang sesuai. Lewati jika tidak ada."
           />
@@ -206,16 +215,14 @@ export function OnboardingScreen({
       )}
 
       {step === 3 && (
-        <div className="flex flex-1 flex-col gap-4">
+        <div className={`flex flex-1 flex-col gap-4 ${stepAnim}`}>
           <OnboardingHeader
-            step={3}
-            rightLabel="75% Selesai"
             title="Pola makan dan rutinitas"
             subtitle="Menyelaraskan jadwal makan dan olahraga dengan kesibukanmu."
           />
 
           <div>
-            <label className="text-xs font-semibold text-ink">Pola makan</label>
+            <label className="text-sm font-semibold text-ink">Pola makan</label>
             <div className="mt-2 flex flex-wrap gap-2">
               {(["Bebas", "Vegetarian"] as const).map((diet) => {
                 const selected = profile.dietPreference === diet;
@@ -226,7 +233,7 @@ export function OnboardingScreen({
                     onClick={() =>
                       onChangeProfile((p) => ({ ...p, dietPreference: diet }))
                     }
-                    className={`h-8 rounded-full border px-4 text-xs font-semibold transition-colors ${
+                    className={`h-11 rounded-full border px-4 text-xs font-semibold transition-colors ${
                       selected
                         ? "border-brand-orange bg-brand-orange text-white"
                         : "border-border bg-surface text-muted"
@@ -240,7 +247,7 @@ export function OnboardingScreen({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ink">Tingkat aktivitas</label>
+            <label className="text-sm font-semibold text-ink">Tingkat aktivitas</label>
             <div className="mt-2 flex flex-col gap-2">
               {(
                 [
@@ -282,7 +289,7 @@ export function OnboardingScreen({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="wake-time" className="text-xs font-semibold text-ink">
+              <label htmlFor="wake-time" className="text-sm font-semibold text-ink">
                 Jam bangun
               </label>
               <WheelTimePicker
@@ -294,7 +301,7 @@ export function OnboardingScreen({
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-ink">
+              <label className="text-sm font-semibold text-ink">
                 Waktu paling sibuk
               </label>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -307,7 +314,7 @@ export function OnboardingScreen({
                       onClick={() =>
                         onChangeProfile((p) => ({ ...p, busiestTime: slot }))
                       }
-                      className={`h-8 rounded-full border px-3 text-xs font-semibold ${
+                      className={`h-11 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                         selected
                           ? "border-brand-orange bg-brand-orange text-white"
                           : "border-border bg-surface text-muted"
@@ -324,10 +331,8 @@ export function OnboardingScreen({
       )}
 
       {step === 4 && (
-        <div className="flex flex-1 flex-col gap-4">
+        <div className={`flex flex-1 flex-col gap-4 ${stepAnim}`}>
           <OnboardingHeader
-            step={4}
-            rightLabel="Langkah Terakhir"
             title="Tujuan hidup sehat"
             subtitle="Pilih fokus utamamu. Rencana bisa diubah kapan saja."
           />
@@ -391,7 +396,7 @@ export function OnboardingScreen({
           </div>
 
           <div>
-            <label htmlFor="target-weight" className="text-xs font-semibold text-ink">
+            <label htmlFor="target-weight" className="text-sm font-semibold text-ink">
               Target berat badan
             </label>
             <div className="relative mt-1.5">
@@ -420,11 +425,15 @@ export function OnboardingScreen({
         </div>
       )}
 
-      <div className="mt-6 flex items-center gap-2.5 pt-2">
+      {/* Tombol menempel di bawah layar agar selalu terjangkau ibu jari, sama seperti Intro dan Diskusi Agen. */}
+      <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center gap-2.5 bg-canvas/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         {step > 1 && (
           <button
             type="button"
-            onClick={() => setStep((s) => s - 1)}
+            onClick={() => {
+              setDirection("back");
+              setStep((s) => s - 1);
+            }}
             className="flex h-12 flex-1 items-center justify-center gap-1 rounded-full bg-surface text-sm font-semibold shadow-card text-ink active:bg-canvas"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -433,7 +442,14 @@ export function OnboardingScreen({
         )}
         <button
           type="button"
-          onClick={() => (step < 4 ? setStep((s) => s + 1) : onComplete())}
+          onClick={() => {
+            if (step < 4) {
+              setDirection("forward");
+              setStep((s) => s + 1);
+            } else {
+              onComplete();
+            }
+          }}
           className="flex h-12 flex-[2] items-center justify-center gap-1.5 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
         >
           <span>{step === 4 ? "Susun rencanaku" : "Lanjut"}</span>
@@ -541,7 +557,7 @@ function ChipGroup({
                 if (isNone) setText("");
                 onToggle(opt);
               }}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
                 isSelected
                   ? "border-brand-orange bg-brand-orange text-white"
                   : "border-border bg-surface text-muted"

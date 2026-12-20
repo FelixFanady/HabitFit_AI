@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { BarChart3, Calendar, Home, User, Utensils } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BarChart3, Calendar, Check, Home, User, Utensils } from "lucide-react";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { GoalCelebration } from "../components/GoalCelebration";
 import { HomeTour } from "../components/HomeTour";
@@ -47,7 +47,8 @@ export function MainShell({
   onResetAll: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<MainTab>("beranda");
-  const [toast, setToast] = useState<string | null>(null);
+  // Toast: judul wajib, keterangan dan ikon centang opsional (dipakai untuk konfirmasi catat makanan).
+  const [toast, setToast] = useState<{ title: string; detail?: string; success?: boolean } | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [workoutRoutine, setWorkoutRoutine] = useState<WeeklyRoutine | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -61,20 +62,56 @@ export function MainShell({
     document.body.scrollTop = 0;
   }, [activeTab]);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2600);
+  // Toast turun halus dari atas, tampil 2,6 detik, lalu naik lagi sebelum dilepas dari layar.
+  const [toastVisible, setToastVisible] = useState(false);
+  const toastTimers = useRef<number[]>([]);
+  const clearToastTimers = () => {
+    toastTimers.current.forEach((id) => window.clearTimeout(id));
+    toastTimers.current = [];
+  };
+  useEffect(() => clearToastTimers, []);
+
+  const showToast = (msg: string | { title: string; detail?: string; success?: boolean }) => {
+    clearToastTimers();
+    setToast(typeof msg === "string" ? { title: msg } : msg);
+    // Satu frame dulu dalam posisi tersembunyi, supaya transisi masuknya berjalan.
+    toastTimers.current.push(window.setTimeout(() => setToastVisible(true), 20));
+    toastTimers.current.push(window.setTimeout(() => setToastVisible(false), 2600));
+    toastTimers.current.push(window.setTimeout(() => setToast(null), 2950));
   };
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-canvas">
-      {toast && (
-        <div className="fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl bg-ink px-4 py-3 text-xs font-medium text-white shadow-card">
-          {toast}
-        </div>
-      )}
+      {/* Wadah selalu ada supaya pembaca layar membacakan setiap pesan baru. */}
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2"
+      >
+        {toast && (
+          <div
+            className="rounded-2xl bg-ink px-4 py-3 text-xs font-medium text-white shadow-card transition-[translate,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity"
+            style={{
+              opacity: toastVisible ? 1 : 0,
+              translate: toastVisible ? "0 0" : "0 -16px",
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              {toast.success && (
+                <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-green">
+                  <Check className="h-3.5 w-3.5" strokeWidth={3.5} />
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-semibold">{toast.title}</p>
+                {toast.detail && <p className="mt-0.5 text-[12px] font-normal text-white/70">{toast.detail}</p>}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
-      <main className="flex-1 pb-28 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <main className="flex-1 pb-[calc(7rem+env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))]">
         <OfflineBanner online={online} />
         <InstallPwaBanner
           canInstall={canInstallPwa}
@@ -131,7 +168,20 @@ export function MainShell({
             aiPlan={store.aiPlan}
             suggestedMeals={store.suggestedMeals}
             onReplan={onReplan}
-            onAddMeal={store.addMealLog}
+            onAddMeal={(meal) => {
+            store.addMealLog(meal);
+            // Konfirmasi lewat toast atas, karena daftar "Makan hari ini" jauh di atas kartu menu.
+            showToast({
+              title: `${meal.name} dicatat`,
+              detail: `${meal.caloriesKcal} kkal ditambahkan ke makanan hari ini`,
+              success: true,
+            });
+            try {
+              navigator.vibrate?.(10);
+            } catch {
+              // Perangkat tanpa getar.
+            }
+          }}
             onRemoveMeal={store.removeMealLog}
             onScanPhoto={store.scanFoodPhoto}
             onOpenProfile={() => setActiveTab("profil")}
@@ -234,17 +284,18 @@ export function MainShell({
         />
       )}
 
-      <nav className="pb-safe pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 rounded-t-[28px] bg-surface shadow-nav">
-        <div className="relative grid h-[76px] grid-cols-5 px-2">
+      {/* Navigation bar berbentuk pill yang mengambang 16px di atas dasar layar (atau di atas home indicator iPhone). */}
+      <nav className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 w-full max-w-md -translate-x-1/2 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))]">
+        <div className="pointer-events-auto relative grid h-16 grid-cols-5 rounded-full bg-surface/90 px-1.5 shadow-[0_12px_32px_-10px_rgba(22,32,46,0.28),0_0_0_1px_rgba(22,32,46,0.04)] backdrop-blur-md">
           {/* Indikator pill yang bergeser ke tab aktif. */}
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-2 w-[calc((100%-1rem)/5)] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+            className="pointer-events-none absolute inset-y-0 left-1.5 w-[calc((100%-0.75rem)/5)] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
             style={{
               transform: `translateX(${Math.max(0, NAV_ITEMS.findIndex((n) => n.id === activeTab)) * 100}%)`,
             }}
           >
-            <div className="absolute inset-x-1.5 inset-y-2.5 rounded-full bg-brand-orangeTint" />
+            <div className="absolute inset-x-0.5 inset-y-1.5 rounded-full bg-brand-orangeTint" />
           </div>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -255,12 +306,12 @@ export function MainShell({
                 type="button"
                 onClick={() => setActiveTab(item.id)}
                 aria-current={active ? "page" : undefined}
-                className={`relative z-10 flex flex-col items-center justify-center gap-1 text-[12px] transition-colors ${
+                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
                   active ? "font-semibold text-brand-orange" : "text-ink/80"
                 }`}
               >
                 <Icon
-                  className="h-[22px] w-[22px]"
+                  className="h-[21px] w-[21px]"
                   strokeWidth={active ? 2.3 : 1.7}
                   fill={active ? "currentColor" : "none"}
                   fillOpacity={active ? 0.18 : 0}

@@ -218,6 +218,177 @@ export function NutritionTab({
         )}
       </FlatCard>
 
+      {/* Tercatat */}
+      <section data-tour="nutri-logged" className="flex flex-col gap-3">
+        <SectionTitle title={`Tercatat Hari Ini (${loggedMeals.length})`} />
+        {loggedMeals.length === 0 && (
+          <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
+            Belum ada makanan tercatat hari ini.
+          </p>
+        )}
+        <div className="flex flex-col gap-2.5">
+          {loggedMeals.map((meal) => {
+            const safety = SAFETY_STYLE[meal.safetyStatus];
+            return (
+              <div
+                key={meal.id}
+                className="flex items-center gap-3.5 rounded-[24px] bg-surface px-4 py-3.5 shadow-card"
+              >
+                <IconDot className="h-10 w-10 bg-brand-orangeTint text-brand-orange">
+                  <Utensils className="h-[18px] w-[18px]" />
+                </IconDot>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-medium text-ink">{meal.name}</p>
+                  <p className="text-[13px] text-muted">
+                    {[meal.mealType, `${meal.caloriesKcal} kkal`, `P ${Math.round(meal.proteinG)} g`]
+                      .filter(Boolean)
+                      .join(" Â· ")}
+                  </p>
+                  {meal.safetyStatus !== "safe" && (
+                    <span
+                      className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${safety.box}`}
+                    >
+                      <safety.Icon className="h-3 w-3" aria-hidden />
+                      {safety.label}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Hapus ${meal.name}`}
+                  onClick={() => onRemoveMeal(meal.id)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas text-muted hover:text-brand-red"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Disarankan Nutrition AI */}
+      <section data-tour="nutri-suggest" className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-[17px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
+            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
+              <Sparkles className="h-3.5 w-3.5 text-brand-green" aria-hidden />
+              {mealsLoading
+                ? "Menyusun menu hari ini..."
+                : dailyMealsFresh
+                  ? "Menu baru setiap hari"
+                  : "Menu dari rencanamu"}
+            </p>
+          </div>
+          {onEnsureDailyMeals && suggestedMeals.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onEnsureDailyMeals(true)}
+              disabled={mealsLoading}
+              aria-label="Minta menu lain ke Nutrition AI"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[12px] font-semibold text-ink shadow-card disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${mealsLoading ? "animate-spin" : ""}`} aria-hidden />
+              Menu lain
+            </button>
+          )}
+        </div>
+        {dailyMealsStatus === "error" && (
+          <p className="-mt-1 text-[12px] text-brand-orangeDark">
+            Menu hari ini belum bisa dibuat AI. {suggestedMeals.length > 0 ? "Menampilkan menu dari rencanamu." : ""}
+          </p>
+        )}
+        {mealsLoading ? (
+          // Skeleton: kerangka 4 kartu menu di posisi aslinya, juga saat "Menu lain" ditekan, supaya halaman tidak meloncat saat menu datang.
+          <div role="status" aria-label="Nutrition AI menyusun menu sehat untuk hari ini" className="grid grid-cols-2 gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                aria-hidden
+                className="flex flex-col rounded-[24px] bg-surface p-4 shadow-card animate-pulse motion-reduce:animate-none"
+              >
+                <div className="mb-1.5 h-[18px] w-16 rounded-full bg-canvas" />
+                <div className="h-3.5 w-full rounded-full bg-canvas" />
+                <div className="mt-2 h-3.5 w-2/3 rounded-full bg-canvas" />
+                <div className="mt-4 flex items-end justify-between">
+                  <div>
+                    <div className="h-4 w-14 rounded-full bg-canvas" />
+                    <div className="mt-2 h-3 w-16 rounded-full bg-canvas" />
+                  </div>
+                  <div className="h-10 w-10 rounded-full bg-canvas" />
+                </div>
+                <div className="mt-3 h-10 w-full rounded-full bg-canvas" />
+              </div>
+            ))}
+          </div>
+        ) : suggestedMeals.length === 0 ? (
+          <div className="rounded-[24px] bg-surface px-4 py-4 shadow-card">
+            <p className="text-[13px] leading-relaxed text-muted">
+              {aiPlan?.source === "local"
+                ? "Saran menu muncul setelah konsultasi AI berhasil. Saat ini aplikasi memakai mode simulasi."
+                : "Belum ada saran menu. Susun rencana agar Nutrition AI mengusulkan menu untukmu."}
+            </p>
+            <button
+              type="button"
+              onClick={onReplan}
+              className="mt-3 h-11 rounded-full bg-brand-orange px-5 text-[13px] font-semibold text-white active:bg-brand-orangeDark"
+            >
+              Susun rencana
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            {suggestedMeals.map((meal) => (
+              <div key={meal.id} className="flex flex-col rounded-[24px] bg-surface p-4 shadow-card">
+                {meal.mealType && (
+                  <span className="mb-1.5 self-start rounded-full bg-brand-greenTint px-2 py-0.5 text-[11px] font-semibold text-brand-green">
+                    {meal.mealType}
+                  </span>
+                )}
+                <p className="line-clamp-2 min-h-[2.5rem] text-[15px] font-medium leading-snug text-ink">
+                  {meal.name}
+                </p>
+                <div className="mt-3 flex items-end justify-between">
+                  <div>
+                    <p className="tabular-nums text-[17px] font-semibold leading-none text-ink">
+                      {meal.caloriesKcal}
+                      <span className="ml-1 text-[11px] font-normal text-muted">kkal</span>
+                    </p>
+                    <p className="mt-1 text-[12px] text-muted">Protein {Math.round(meal.proteinG)} g</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Catat ${meal.name}`}
+                    onClick={() =>
+                      onAddMeal({
+                        name: meal.name,
+                        caloriesKcal: meal.caloriesKcal,
+                        proteinG: meal.proteinG,
+                        safetyStatus: "safe",
+                        mealType: meal.mealType ?? mealTypeForHour(new Date().getHours()),
+                        origin: "suggestion",
+                      })
+                    }
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-orange text-white active:bg-brand-orangeDark"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+                <YouTubeButton
+                  query={meal.youtubeQuery ?? `resep ${meal.name}`}
+                  ariaLabel={`Video cara memasak ${meal.name} di YouTube`}
+                  className="mt-3 flex h-10 items-center justify-center gap-1.5 rounded-full bg-brand-redTint text-[12px] font-semibold text-brand-red active:bg-brand-red/20"
+                >
+                  <PlayCircle className="h-4 w-4" aria-hidden />
+                  Cara masak
+                </YouTubeButton>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Catat makanan */}
       <section aria-label="Catat makanan" data-tour="nutri-log" className="rounded-[24px] bg-surface p-5 shadow-card">
         {scanning || (previewUrl && !visionResult) ? (
@@ -313,161 +484,8 @@ export function NutritionTab({
         )}
       </section>
 
-      {/* Tercatat */}
-      <section data-tour="nutri-logged" className="flex flex-col gap-3">
-        <SectionTitle title={`Tercatat Hari Ini (${loggedMeals.length})`} />
-        {loggedMeals.length === 0 && (
-          <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
-            Belum ada makanan tercatat hari ini.
-          </p>
-        )}
-        <div className="flex flex-col gap-2.5">
-          {loggedMeals.map((meal) => {
-            const safety = SAFETY_STYLE[meal.safetyStatus];
-            return (
-              <div
-                key={meal.id}
-                className="flex items-center gap-3.5 rounded-[24px] bg-surface px-4 py-3.5 shadow-card"
-              >
-                <IconDot className="h-10 w-10 bg-brand-orangeTint text-brand-orange">
-                  <Utensils className="h-[18px] w-[18px]" />
-                </IconDot>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium text-ink">{meal.name}</p>
-                  <p className="text-[13px] text-muted">
-                    {[meal.mealType, `${meal.caloriesKcal} kkal`, `P ${Math.round(meal.proteinG)} g`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  {meal.safetyStatus !== "safe" && (
-                    <span
-                      className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${safety.box}`}
-                    >
-                      <safety.Icon className="h-3 w-3" aria-hidden />
-                      {safety.label}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label={`Hapus ${meal.name}`}
-                  onClick={() => onRemoveMeal(meal.id)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas text-muted hover:text-brand-red"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
       {/* Siapkan menu dari isi dapur */}
       <PantryPlanner onSuggest={onSuggestFromPantry} onAddMeal={onAddMeal} />
-
-      {/* Disarankan Nutrition AI */}
-      <section data-tour="nutri-suggest" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
-            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
-              <Sparkles className="h-3.5 w-3.5 text-brand-green" aria-hidden />
-              {mealsLoading
-                ? "Menyusun menu hari ini..."
-                : dailyMealsFresh
-                  ? "Menu baru setiap hari"
-                  : "Menu dari rencanamu"}
-            </p>
-          </div>
-          {onEnsureDailyMeals && suggestedMeals.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onEnsureDailyMeals(true)}
-              disabled={mealsLoading}
-              aria-label="Minta menu lain ke Nutrition AI"
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3.5 text-[12px] font-semibold text-ink shadow-card disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${mealsLoading ? "animate-spin" : ""}`} aria-hidden />
-              Menu lain
-            </button>
-          )}
-        </div>
-        {dailyMealsStatus === "error" && (
-          <p className="-mt-1 text-[12px] text-brand-orangeDark">
-            Menu hari ini belum bisa dibuat AI. {suggestedMeals.length > 0 ? "Menampilkan menu dari rencanamu." : ""}
-          </p>
-        )}
-        {suggestedMeals.length === 0 && mealsLoading ? (
-          <div role="status" className="flex items-center gap-3 rounded-[24px] bg-surface px-4 py-3 shadow-card">
-            <ShibaMascot pose="analyzing_data" size={64} className="shrink-0" />
-            <p className="text-[13px] text-muted">Nutrition AI menyusun menu sehat untuk hari ini...</p>
-          </div>
-        ) : suggestedMeals.length === 0 ? (
-          <div className="rounded-[24px] bg-surface px-4 py-4 shadow-card">
-            <p className="text-[13px] leading-relaxed text-muted">
-              {aiPlan?.source === "local"
-                ? "Saran menu muncul setelah konsultasi AI berhasil. Saat ini aplikasi memakai mode simulasi."
-                : "Belum ada saran menu. Susun rencana agar Nutrition AI mengusulkan menu untukmu."}
-            </p>
-            <button
-              type="button"
-              onClick={onReplan}
-              className="mt-3 h-11 rounded-full bg-brand-orange px-5 text-[13px] font-semibold text-white active:bg-brand-orangeDark"
-            >
-              Susun rencana
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            {suggestedMeals.map((meal) => (
-              <div key={meal.id} className="flex flex-col rounded-[24px] bg-surface p-4 shadow-card">
-                {meal.mealType && (
-                  <span className="mb-1.5 self-start rounded-full bg-brand-greenTint px-2 py-0.5 text-[11px] font-semibold text-brand-green">
-                    {meal.mealType}
-                  </span>
-                )}
-                <p className="line-clamp-2 min-h-[2.5rem] text-[15px] font-medium leading-snug text-ink">
-                  {meal.name}
-                </p>
-                <div className="mt-3 flex items-end justify-between">
-                  <div>
-                    <p className="tabular-nums text-[17px] font-semibold leading-none text-ink">
-                      {meal.caloriesKcal}
-                      <span className="ml-1 text-[11px] font-normal text-muted">kkal</span>
-                    </p>
-                    <p className="mt-1 text-[12px] text-muted">Protein {Math.round(meal.proteinG)} g</p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Catat ${meal.name}`}
-                    onClick={() =>
-                      onAddMeal({
-                        name: meal.name,
-                        caloriesKcal: meal.caloriesKcal,
-                        proteinG: meal.proteinG,
-                        safetyStatus: "safe",
-                        mealType: meal.mealType ?? mealTypeForHour(new Date().getHours()),
-                        origin: "suggestion",
-                      })
-                    }
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-orange text-white active:bg-brand-orangeDark"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </div>
-                <YouTubeButton
-                  query={meal.youtubeQuery ?? `resep ${meal.name}`}
-                  ariaLabel={`Video cara memasak ${meal.name} di YouTube`}
-                  className="mt-3 flex h-10 items-center justify-center gap-1.5 rounded-full bg-brand-redTint text-[12px] font-semibold text-brand-red active:bg-brand-red/20"
-                >
-                  <PlayCircle className="h-4 w-4" aria-hidden />
-                  Cara masak
-                </YouTubeButton>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
 
       <MedicalDisclaimer />
 

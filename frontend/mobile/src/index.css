@@ -191,6 +191,55 @@ label {
   animation: tab-fade 0.2s ease-out;
 }
 
+/* Geser halus antar langkah Onboarding. Memakai properti `translate` tanpa fill-mode, supaya
+   setelah animasi selesai tidak ada transform yang tersisa (lembar position: fixed tetap benar). */
+@keyframes step-in-forward {
+  from {
+    opacity: 0;
+    translate: 24px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes step-in-back {
+  from {
+    opacity: 0;
+    translate: -24px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.step-in-forward {
+  animation: step-in-forward 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.step-in-back {
+  animation: step-in-back 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Pesan agen di Diskusi Agen masuk bergantian: fade sambil naik 12px. Jeda tiap kartu diatur
+   lewat animation-delay di komponen; fill-mode both agar kartu tersembunyi selama menunggu gilirannya. */
+@keyframes msg-enter {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.msg-enter {
+  animation: msg-enter 0.4s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
 /* Efek tekan ala iOS untuk semua tombol. Memakai properti `scale` (bukan `transform`) supaya
    tidak menimpa kelas translate Tailwind pada tombol yang diposisikan absolut. :where() membuat
    spesifisitasnya nol, sehingga kelas transition-* Tailwind di tombol tertentu tetap menang. */
@@ -205,7 +254,10 @@ button:not(:disabled):active:not([data-no-press]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab-fade {
+  .tab-fade,
+  .step-in-forward,
+  .step-in-back,
+  .msg-enter {
     animation: none;
   }
 
