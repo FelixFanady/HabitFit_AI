@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { RefreshCw, Send, ShieldAlert, Sparkles, Trash2, X } from "lucide-react";
 import { ShibaMascot } from "./ShibaMascot";
 import {
@@ -82,7 +82,7 @@ function renderInlineFormatting(text: string) {
 
 function FormattedChatText({ content }: { content: string }) {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
-  const blocks: JSX.Element[] = [];
+  const blocks: ReactElement[] = [];
   let listItems: { ordered: boolean; text: string }[] = [];
 
   const flushList = (keyPrefix: string) => {
