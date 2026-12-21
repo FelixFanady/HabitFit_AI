@@ -52,6 +52,7 @@ export function MainShell({
   const [toast, setToast] = useState<{ title: string; detail?: string; success?: boolean } | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
   const [workoutRoutine, setWorkoutRoutine] = useState<WeeklyRoutine | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const online = useOnlineStatus();
@@ -187,6 +188,10 @@ export function MainShell({
             onRemoveMeal={store.removeMealLog}
             onScanPhoto={store.scanFoodPhoto}
             onOpenProfile={() => setActiveTab("profil")}
+            onAskAi={(prompt) => {
+              setPendingChatPrompt(prompt);
+              setChatOpen(true);
+            }}
             dailyMealsFresh={store.dailyMealsFresh}
             dailyMealsStatus={store.dailyMealsStatus}
             onEnsureDailyMeals={(force) => void store.ensureDailyMeals(force)}
@@ -286,7 +291,14 @@ export function MainShell({
         />
       )}
 
-      {chatOpen && <HabitChatSheet store={store} onClose={() => setChatOpen(false)} />}
+      {chatOpen && (
+        <HabitChatSheet
+          store={store}
+          initialPrompt={pendingChatPrompt}
+          onConsumeInitialPrompt={() => setPendingChatPrompt(null)}
+          onClose={() => setChatOpen(false)}
+        />
+      )}
 
       {/* Tombol mengambang untuk membuka Chatbot RAG HabitFit AI */}
       {!chatOpen && !workoutRoutine && (

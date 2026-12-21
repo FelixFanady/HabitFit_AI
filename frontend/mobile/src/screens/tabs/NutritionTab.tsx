@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   Leaf,
   Loader2,
+  MessageCircle,
   PlayCircle,
   Plus,
   RefreshCw,
@@ -17,6 +18,7 @@ import {
   Trash2,
   Utensils,
   X,
+  XCircle,
 } from "lucide-react";
 import { ShibaMascot } from "../../components/ShibaMascot";
 import { splitIngredients } from "../../lib/coach";
@@ -73,9 +75,11 @@ export function NutritionTab({
   dailyMealsStatus = "idle",
   onEnsureDailyMeals,
   onSuggestFromPantry,
+  onAskAi,
 }: {
   /** Siapkan Menu: saran masakan dari foto isi dapur atau bahan yang diketik. */
   onSuggestFromPantry?: (input: PantryInput) => Promise<PantryResult>;
+  onAskAi?: (prompt: string) => void;
   /** Saran menu sudah menu harian dari Nutrition AI untuk hari ini. */
   dailyMealsFresh?: boolean;
   dailyMealsStatus?: "idle" | "loading" | "error";
@@ -511,6 +515,25 @@ export function NutritionTab({
               });
               closeResult();
             }}
+            onAskAi={
+              onAskAi
+                ? () => {
+                    const ingredientsText = (visionResult.detected_ingredients ?? []).join(", ");
+                    const prompt = [
+                      `Aku baru saja scan makanan: ${visionResult.food_name}`,
+                      visionResult.estimated_portion ? `(porsi: ${visionResult.estimated_portion})` : "",
+                      `dengan estimasi ${Math.round(visionResult.calories_kcal)} kkal, protein ${visionResult.protein_g ?? 0} g, karbo ${visionResult.carbs_g ?? 0} g, lemak ${visionResult.fat_g ?? 0} g.`,
+                      ingredientsText ? `Bahan terdeteksi: ${ingredientsText}.` : "",
+                      visionResult.medical_warning ? `Catatan keamanan: ${visionResult.medical_warning}.` : "",
+                      "Jelaskan detail gizinya, apakah cocok untuk target dan kondisi kesehatanku hari ini, serta saran porsi atau pelengkapnya?",
+                    ]
+                      .filter(Boolean)
+                      .join(" ");
+                    closeResult();
+                    onAskAi(prompt);
+                  }
+                : undefined
+            }
           />
         </Sheet>
       )}
@@ -937,12 +960,20 @@ function ScanResult({
   previewUrl,
   onRetake,
   onSave,
+  onAskAi,
 }: {
   result: FoodVisionResult;
   previewUrl: string | null;
   onRetake: () => void;
   onSave: () => void;
+  onAskAi?: () => void;
 }) {
+  const isNotFood =
+    result.is_food === false ||
+    (Math.round(result.calories_kcal) === 0 &&
+      /bukan makanan|tidak ada makanan|tidak terdeteksi makanan/i.test(
+        `${result.food_name} ${result.medical_warning ?? ""} ${result.nutrition_note ?? ""}`
+      ));
   const safety = SAFETY_STYLE[result.medical_safety_status] ?? SAFETY_STYLE.caution;
   const ingredients = (result.detected_ingredients ?? []).slice(0, 8);
   return (
@@ -955,34 +986,53 @@ function ScanResult({
         />
       )}
       <p className="mt-4 text-[20px] font-semibold leading-tight text-ink">{result.food_name}</p>
-      {result.estimated_portion && (
+      {result.estimated_portion && !isNotFood && (
         <p className="mt-0.5 text-[13px] text-muted">Porsi: {result.estimated_portion}</p>
       )}
 
-      <div className="mt-4 rounded-2xl bg-canvas p-4">
-        <p className="tabular-nums text-[34px] font-bold leading-none text-ink">
-          {Math.round(result.calories_kcal)}
-          <span className="ml-1.5 text-[15px] font-medium text-muted">kkal</span>
-        </p>
-        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-          <Macro label="Protein" value={result.protein_g} />
-          <Macro label="Karbo" value={result.carbs_g} />
-          <Macro label="Lemak" value={result.fat_g} />
+      {!isNotFood && (
+        <div className="mt-4 rounded-2xl bg-canvas p-4">
+          <p className="tabular-nums text-[34px] font-bold leading-none text-ink">
+            {Math.round(result.calories_kcal)}
+            <span className="ml-1.5 text-[15px] font-medium text-muted">kkal</span>
+          </p>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <Macro label="Protein" value={result.protein_g} />
+            <Macro label="Karbo" value={result.carbs_g} />
+            <Macro label="Lemak" value={result.fat_g} />
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className={`mt-3 flex items-center gap-2.5 rounded-2xl p-3 text-[13px] ${safety.box}`}>
-        <safety.Icon className="h-4 w-4 shrink-0 self-start mt-0.5" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold">{safety.label}</p>
-          {result.medical_warning && <p className="mt-0.5 leading-snug">{result.medical_warning}</p>}
+      {isNotFood ? (
+        <div
+          data-testid="not-food-banner"
+          className="mt-3 flex items-start gap-2.5 rounded-2xl bg-brand-redTint p-3.5 text-[13px] text-brand-red"
+        >
+          <XCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">Bukan makanan</p>
+            <p className="mt-0.5 leading-snug">
+              {result.medical_warning ||
+                result.nutrition_note ||
+                "Foto ini tidak terdeteksi sebagai makanan atau minuman. Silakan unggah foto makanan untuk analisis gizi."}
+            </p>
+          </div>
         </div>
-        {result.medical_safety_status === "safe" && (
-          <ShibaMascot pose="approved_thumbs_up" size={76} className="-my-2 shrink-0" />
-        )}
-      </div>
+      ) : (
+        <div className={`mt-3 flex items-center gap-2.5 rounded-2xl p-3 text-[13px] ${safety.box}`}>
+          <safety.Icon className="h-4 w-4 shrink-0 self-start mt-0.5" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{safety.label}</p>
+            {result.medical_warning && <p className="mt-0.5 leading-snug">{result.medical_warning}</p>}
+          </div>
+          {result.medical_safety_status === "safe" && (
+            <ShibaMascot pose="approved_thumbs_up" size={76} className="-my-2 shrink-0" />
+          )}
+        </div>
+      )}
 
-      {ingredients.length > 0 && (
+      {ingredients.length > 0 && !isNotFood && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {ingredients.map((item) => (
             <span key={item} className="rounded-full bg-canvas px-2.5 py-1 text-[11px] font-medium text-muted">
@@ -991,30 +1041,55 @@ function ScanResult({
           ))}
         </div>
       )}
-      {result.nutrition_note && (
+      {result.nutrition_note && !isNotFood && (
         <p className="mt-3 text-[12px] leading-snug text-muted">{result.nutrition_note}</p>
       )}
       <p className="mt-3 text-[11px] leading-snug text-muted">
         Estimasi dari foto bisa meleset. Periksa kembali sebelum dicatat. Bukan saran medis.
       </p>
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={onRetake}
-          className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-sm font-semibold text-ink"
-        >
-          <Camera className="h-4 w-4" aria-hidden />
-          Foto ulang
-        </button>
-        <button
-          type="button"
-          onClick={onSave}
-          className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
-        >
-          Catat hari ini
-        </button>
-      </div>
+      {isNotFood ? (
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={onRetake}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
+          >
+            <Camera className="h-4 w-4" aria-hidden />
+            Foto ulang makanan
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4 space-y-2.5">
+          {onAskAi && (
+            <button
+              type="button"
+              onClick={onAskAi}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-brand-blue/30 bg-brand-blueTint text-sm font-semibold text-brand-blue active:opacity-85"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden />
+              Tanya AI untuk detail lanjutan
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={onRetake}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-canvas text-sm font-semibold text-ink"
+            >
+              <Camera className="h-4 w-4" aria-hidden />
+              Foto ulang
+            </button>
+            <button
+              type="button"
+              onClick={onSave}
+              className="h-12 rounded-full bg-brand-orange text-sm font-semibold text-white active:bg-brand-orangeDark"
+            >
+              Catat hari ini
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

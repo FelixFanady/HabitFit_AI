@@ -53,25 +53,25 @@ function loadCachedMessages(email?: string): ChatMessage[] {
 }
 
 function renderInlineFormatting(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+  const parts = text.split(/(\*\*[\s\S]+?\*\*|\*[^*\n]+?\*|`[^`\n]+?`)/g);
   return parts.map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-ink">
+        <strong key={idx} className="font-bold text-ink">
           {part.slice(2, -2)}
         </strong>
       );
     }
     if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
       return (
-        <em key={idx} className="italic">
+        <em key={idx} className="italic text-ink/90">
           {part.slice(1, -1)}
         </em>
       );
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return (
-        <span key={idx} className="rounded bg-canvas px-1 py-0.5 text-[12px] font-medium">
+        <span key={idx} className="rounded bg-canvas px-1 py-0.5 text-[12px] font-semibold">
           {part.slice(1, -1)}
         </span>
       );
@@ -92,7 +92,7 @@ function FormattedChatText({ content }: { content: string }) {
     blocks.push(
       <ListTag
         key={`${keyPrefix}-list`}
-        className={`space-y-1.5 pl-4 ${isOrdered ? "list-decimal" : "list-disc"} marker:text-brand-orange`}
+        className={`space-y-1.5 pl-5 ${isOrdered ? "list-decimal" : "list-disc"} marker:text-brand-orange`}
       >
         {listItems.map((item, idx) => (
           <li key={idx} className="pl-0.5 leading-relaxed">
@@ -150,9 +150,13 @@ function FormattedChatText({ content }: { content: string }) {
 
 export function HabitChatSheet({
   store,
+  initialPrompt,
+  onConsumeInitialPrompt,
   onClose,
 }: {
   store: ReturnType<typeof useHabitFitStore>;
+  initialPrompt?: string | null;
+  onConsumeInitialPrompt?: () => void;
   onClose: () => void;
 }) {
   const userEmail = store.session?.email || store.profile.email;
@@ -188,6 +192,15 @@ export function HabitChatSheet({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, processingQueue, retryAttempt]);
+
+  const lastAutoPromptRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prompt = (initialPrompt || "").trim();
+    if (!prompt || lastAutoPromptRef.current === prompt) return;
+    lastAutoPromptRef.current = prompt;
+    handleSend(prompt);
+    onConsumeInitialPrompt?.();
+  }, [initialPrompt, onConsumeInitialPrompt]);
 
   const buildUserContext = () => {
     const today = todayISO();
@@ -463,26 +476,23 @@ export function HabitChatSheet({
             </div>
           )}
 
-          {messages.length === 1 && !processingQueue && (
-            <div className="pt-2">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Coba tanyakan
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_PROMPTS.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => handleSend(q)}
-                    className="rounded-full border border-border bg-surface px-3 py-1.5 text-left text-[12px] font-medium text-ink active:bg-brand-orangeTint"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           <div ref={bottomRef} />
+        </div>
+
+        {/* Saran pertanyaan cepat — selalu tersedia agar tinggal tekan kapan saja */}
+        <div className="border-t border-border/50 bg-surface/95 px-3 pt-2 pb-1">
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {QUICK_PROMPTS.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => handleSend(q)}
+                className="shrink-0 rounded-full border border-border bg-canvas px-3 py-1.5 text-[12px] font-medium text-ink active:bg-brand-orangeTint"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Input */}
@@ -491,7 +501,7 @@ export function HabitChatSheet({
             e.preventDefault();
             handleSend();
           }}
-          className="border-t border-border/70 bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5"
+          className="bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5"
         >
           <div className="flex items-center gap-2 rounded-full border border-border bg-canvas px-3.5 py-1.5">
             <input

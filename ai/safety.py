@@ -153,6 +153,35 @@ def guard_food_result(result: dict[str, Any], profile: dict[str, Any] | None) ->
         status = "caution"
     result["food_name"] = str(result.get("food_name") or "Makanan tidak dikenali")
 
+    combined_text = " ".join(
+        [
+            result["food_name"],
+            str(result.get("medical_warning") or ""),
+            str(result.get("nutrition_note") or ""),
+        ]
+    ).lower()
+    explicit_is_food = result.get("is_food")
+    is_food = True
+    if explicit_is_food is False:
+        is_food = False
+    elif result.get("calories_kcal", 0) == 0 and any(
+        phrase in combined_text
+        for phrase in ("bukan makanan", "tidak ada makanan", "tidak terdeteksi makanan", "no food")
+    ):
+        is_food = False
+    result["is_food"] = is_food
+
+    if not is_food:
+        result["calories_kcal"] = 0
+        result["protein_g"] = 0
+        result["carbs_g"] = 0
+        result["fat_g"] = 0
+        result["medical_safety_status"] = "veto"
+        result["is_safe"] = False
+        if not result.get("medical_warning"):
+            result["medical_warning"] = "Foto ini bukan makanan atau minuman."
+        return result
+
     ingredients = result.get("detected_ingredients")
     haystack = " ".join(
         [result["food_name"]] + [str(i) for i in ingredients] if isinstance(ingredients, list)

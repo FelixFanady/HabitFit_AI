@@ -218,6 +218,7 @@ export interface DeliberationMessage {
 }
 
 export interface FoodVisionResult {
+  is_food?: boolean;
   food_name: string;
   estimated_portion?: string;
   calories_kcal: number;
