@@ -112,6 +112,9 @@ export function NutritionTab({
     targetCalories > 0 ? Math.min(100, Math.round((consumedCalories / targetCalories) * 100)) : 0;
   const protPct =
     targetProteinG > 0 ? Math.min(100, Math.round((consumedProtein / targetProteinG) * 100)) : 0;
+  const remainingCalories = targetCalories - consumedCalories;
+  const consumedCarbs = loggedMeals.reduce((sum, m) => sum + (m.carbsG ?? 0), 0);
+  const consumedFat = loggedMeals.reduce((sum, m) => sum + (m.fatG ?? 0), 0);
   const proteinGap = Math.max(0, Math.round(targetProteinG - consumedProtein));
   const topProteinPick = [...suggestedMeals].sort((a, b) => b.proteinG - a.proteinG)[0];
 
@@ -184,33 +187,88 @@ export function NutritionTab({
 
       {/* Target harian */}
       <FlatCard data-tour="nutri-target" className="p-5">
-        <div className="flex items-center justify-between">
-          <span className="text-[16px] font-semibold text-ink">Target harian</span>
-          <span className="text-[13px] text-muted">Hari ini</span>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="text-[17px] font-semibold tracking-tight text-ink">Target harian</h2>
+            <p className="mt-0.5 text-[12px] text-muted">
+              {remainingCalories >= 0
+                ? `Sisa ${remainingCalories.toLocaleString("id-ID")} kkal lagi hari ini`
+                : `Melebihi ${Math.abs(remainingCalories).toLocaleString("id-ID")} kkal dari target`}
+            </p>
+          </div>
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              remainingCalories < 0
+                ? "bg-brand-orangeTint text-brand-orangeDark"
+                : calPct >= 85
+                  ? "bg-brand-greenTint text-brand-green"
+                  : "bg-canvas text-muted"
+            }`}
+          >
+            <Flame className="h-3 w-3" aria-hidden />
+            {calPct}% · Hari ini
+          </span>
         </div>
+
         <div className="mt-4 flex items-center gap-5">
           <CalorieRingSvg
             consumed={consumedCalories}
             target={targetCalories}
-            size={112}
-            subLabel={`dari ${targetCalories} kkal`}
+            size={116}
+            subLabel={`dari ${targetCalories.toLocaleString("id-ID")} kkal`}
           />
-          <div className="min-w-0 flex-1 space-y-4">
+          <div className="min-w-0 flex-1 space-y-3.5">
             <Bar
               label="Protein"
               value={`${Math.round(consumedProtein)} / ${Math.round(targetProteinG)} g`}
               pct={protPct}
               color="bg-brand-blue"
+              trackColor="bg-brand-blueTint"
             />
-            <Bar label="Kalori" value={`${calPct}%`} pct={calPct} color="bg-brand-orange" />
+            <Bar
+              label="Kalori"
+              value={`${calPct}%`}
+              pct={calPct}
+              color={remainingCalories < 0 ? "bg-brand-orangeDark" : "bg-brand-orange"}
+              trackColor="bg-brand-orangeTint"
+            />
           </div>
         </div>
-        {proteinGap > 0 && topProteinPick && (
-          <div className="mt-4 flex items-start gap-3 rounded-2xl bg-brand-greenTint p-3">
-            <IconDot className="bg-surface text-brand-green">
-              <Leaf className="h-3.5 w-3.5" />
+
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <div className="rounded-2xl bg-canvas px-3 py-2">
+            <p className="text-[11px] text-muted">{remainingCalories >= 0 ? "Sisa kalori" : "Kelebihan"}</p>
+            <p
+              className={`mt-0.5 tabular-nums text-[14px] font-semibold ${
+                remainingCalories < 0 ? "text-brand-orangeDark" : "text-ink"
+              }`}
+            >
+              {Math.abs(remainingCalories).toLocaleString("id-ID")}{" "}
+              <span className="text-[11px] font-normal text-muted">kkal</span>
+            </p>
+          </div>
+          <div className="rounded-2xl bg-canvas px-3 py-2">
+            <p className="text-[11px] text-muted">Karbo</p>
+            <p className="mt-0.5 tabular-nums text-[14px] font-semibold text-ink">
+              {consumedCarbs > 0 ? Math.round(consumedCarbs) : "—"}
+              {consumedCarbs > 0 && <span className="ml-0.5 text-[11px] font-normal text-muted">g</span>}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-canvas px-3 py-2">
+            <p className="text-[11px] text-muted">Lemak</p>
+            <p className="mt-0.5 tabular-nums text-[14px] font-semibold text-ink">
+              {consumedFat > 0 ? Math.round(consumedFat) : "—"}
+              {consumedFat > 0 && <span className="ml-0.5 text-[11px] font-normal text-muted">g</span>}
+            </p>
+          </div>
+        </div>
+
+        {proteinGap > 0 && topProteinPick ? (
+          <div className="mt-4 flex items-center gap-3 rounded-2xl border border-brand-green/20 bg-brand-greenTint p-3">
+            <IconDot className="h-9 w-9 shrink-0 bg-surface text-brand-green shadow-card">
+              <Leaf className="h-4 w-4" />
             </IconDot>
-            <p className="text-[13px] leading-snug text-ink">
+            <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink">
               <span className="font-semibold text-brand-green">Nutrition AI: </span>
               protein kurang {proteinGap} g. Coba{" "}
               <span className="font-semibold">
@@ -218,7 +276,37 @@ export function NutritionTab({
               </span>
               .
             </p>
+            <button
+              type="button"
+              aria-label={`Catat cepat ${topProteinPick.name}`}
+              onClick={() =>
+                onAddMeal({
+                  name: topProteinPick.name,
+                  caloriesKcal: topProteinPick.caloriesKcal,
+                  proteinG: topProteinPick.proteinG,
+                  safetyStatus: "safe",
+                  mealType: mealTypeForHour(new Date().getHours()),
+                  origin: "suggestion",
+                })
+              }
+              className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-brand-green px-3 text-[12px] font-semibold text-white active:opacity-90"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              Catat
+            </button>
           </div>
+        ) : (
+          targetProteinG > 0 && (
+            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-brand-green/20 bg-brand-greenTint p-3">
+              <IconDot className="h-9 w-9 shrink-0 bg-surface text-brand-green shadow-card">
+                <CheckCircle2 className="h-4 w-4" />
+              </IconDot>
+              <p className="text-[12.5px] leading-snug text-ink">
+                <span className="font-semibold text-brand-green">Nutrition AI: </span>
+                target protein harianmu ({Math.round(targetProteinG)} g) sudah tercapai!
+              </p>
+            </div>
+          )
         )}
       </FlatCard>
 
@@ -246,7 +334,7 @@ export function NutritionTab({
                   <p className="text-[13px] text-muted">
                     {[meal.mealType, `${meal.caloriesKcal} kkal`, `P ${Math.round(meal.proteinG)} g`]
                       .filter(Boolean)
-                      .join(" Â· ")}
+                      .join(" · ")}
                   </p>
                   {meal.safetyStatus !== "safe" && (
                     <span
@@ -1297,20 +1385,25 @@ function Bar({
   value,
   pct,
   color,
+  trackColor = "bg-canvas",
 }: {
   label: string;
   value: string;
   pct: number;
   color: string;
+  trackColor?: string;
 }) {
   return (
     <div>
-      <div className="mb-1.5 flex justify-between text-[13px]">
-        <span className="text-muted">{label}</span>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px]">
+        <span className="font-medium text-muted">{label}</span>
         <span className="tabular-nums font-semibold text-ink">{value}</span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-canvas">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+      <div className={`h-2.5 w-full overflow-hidden rounded-full ${trackColor}`}>
+        <div
+          className={`h-full rounded-full transition-[width] duration-500 ease-out ${color}`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   );

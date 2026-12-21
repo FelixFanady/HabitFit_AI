@@ -152,11 +152,13 @@ export function HabitChatSheet({
   store,
   initialPrompt,
   onConsumeInitialPrompt,
+  onNotify,
   onClose,
 }: {
   store: ReturnType<typeof useHabitFitStore>;
   initialPrompt?: string | null;
   onConsumeInitialPrompt?: () => void;
+  onNotify?: (msg: { title: string; detail?: string; success?: boolean }) => void;
   onClose: () => void;
 }) {
   const userEmail = store.session?.email || store.profile.email;
@@ -364,6 +366,7 @@ export function HabitChatSheet({
     } catch {
       // Abaikan.
     }
+    onNotify?.({ title: "Riwayat obrolan dihapus", detail: "Percakapan dimulai ulang" });
   };
 
   return (

@@ -132,9 +132,14 @@ describe("Nutrisi: saran menu dari Nutrition AI", () => {
     );
   });
 
-  it("tip protein memakai menu AI dengan protein tertinggi", () => {
+  it("tip protein memakai menu AI dengan protein tertinggi dan bisa langsung dicatat", () => {
     render();
+    expect(container.textContent).toContain("Sisa 1.500 kkal lagi hari ini");
     expect(container.textContent).toContain("Ayam kukus sayur (32 g)");
+    click(container.querySelector('[aria-label="Catat cepat Ayam kukus sayur"]')!);
+    expect(onAddMeal).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Ayam kukus sayur", proteinG: 32, origin: "suggestion" })
+    );
   });
 
   it("semua bagian yang dijelaskan tur Nutrisi ada di layar", () => {

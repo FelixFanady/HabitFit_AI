@@ -301,7 +301,7 @@ export function OnboardingHeader({ title, subtitle }: { title: string; subtitle:
 export function CalorieRingSvg({
   consumed,
   target,
-  size = 96,
+  size = 112,
   subLabel = "kkal",
 }: {
   consumed: number;
@@ -309,10 +309,12 @@ export function CalorieRingSvg({
   size?: number;
   subLabel?: string;
 }) {
-  const radius = 40;
+  const radius = 38;
   const circumference = 2 * Math.PI * radius;
-  const ratio = target > 0 ? Math.min(1, Math.max(0, consumed / target)) : 0;
+  const rawRatio = target > 0 ? consumed / target : 0;
+  const ratio = Math.min(1, Math.max(0, rawRatio));
   const dashOffset = circumference * (1 - ratio);
+  const strokeColor = rawRatio > 1.05 ? "#D97706" : rawRatio >= 0.85 ? "#2E9E6B" : "#F2683C";
 
   return (
     <div
@@ -326,27 +328,36 @@ export function CalorieRingSvg({
           r="46"
           fill="none"
           stroke="#6B7684"
-          strokeOpacity="0.4"
-          strokeWidth="0.8"
-          strokeDasharray="2 3"
+          strokeOpacity="0.28"
+          strokeWidth="0.9"
+          strokeDasharray="2 3.5"
         />
         <circle
           cx="48"
           cy="48"
           r={radius}
           fill="none"
-          stroke="#F2683C"
-          strokeWidth="5"
+          stroke="#EFECE6"
+          strokeWidth="6.5"
+        />
+        <circle
+          cx="48"
+          cy="48"
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="6.5"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
+          className="transition-[stroke-dashoffset,stroke] duration-500 ease-out"
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center px-1 text-center">
-        <span className="tabular-nums text-[17px] font-semibold leading-none text-ink">
-          {consumed}
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-2 text-center">
+        <span className="tabular-nums text-[20px] font-bold leading-none tracking-tight text-ink">
+          {consumed.toLocaleString("id-ID")}
         </span>
-        <span className="mt-1 text-[11px] leading-tight text-muted">{subLabel}</span>
+        <span className="mt-1 text-[10.5px] font-medium leading-tight text-muted">{subLabel}</span>
       </div>
     </div>
   );

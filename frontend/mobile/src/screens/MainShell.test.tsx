@@ -186,4 +186,83 @@ describe("MainShell: tur untuk setiap tab", () => {
     );
     expect(container.querySelector(`[role="dialog"][aria-label="${TOUR_LABELS.beranda}"]`)).toBeNull();
   });
+
+  it("memunculkan popup notifikasi saat pengguna menyimpan berat, menghapus makan, menambah agenda, dan mengubah izin AI", () => {
+    const allSeen: Partial<Record<MainTab, boolean>> = {
+      beranda: true,
+      jadwal: true,
+      nutrisi: true,
+      progres: true,
+      profil: true,
+    };
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const store = makeStore({
+      toursSeen: allSeen,
+      loggedMeals: [
+        {
+          id: "m-1",
+          name: "Oatmeal Pisang",
+          caloriesKcal: 320,
+          proteinG: 12,
+          safetyStatus: "safe",
+          loggedDate: todayIso,
+        },
+      ],
+    });
+    act(() =>
+      root.render(
+        <MainShell
+          store={store}
+          canInstallPwa={false}
+          onInstallPwa={vi.fn()}
+          onDismissInstall={vi.fn()}
+          onReplan={vi.fn()}
+          onShowIntro={vi.fn()}
+          onSignOut={vi.fn()}
+          onResetAll={vi.fn()}
+        />
+      )
+    );
+
+    const status = () => container.querySelector('[role="status"]')?.textContent ?? "";
+    const navTab = (label: string) =>
+      Array.from(container.querySelectorAll("nav button")).find((b) => b.textContent?.includes(label)) as HTMLButtonElement;
+
+    // Tab Progres: simpan berat badan
+    act(() => navTab("Progres").click());
+    const saveWeightBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Simpan"
+    ) as HTMLButtonElement;
+    act(() => saveWeightBtn.click());
+    expect(status()).toContain("Berat badan tersimpan");
+
+    // Tab Nutrisi: hapus catatan makanan
+    act(() => navTab("Nutrisi").click());
+    const deleteMealBtn = container.querySelector('button[aria-label="Hapus Oatmeal Pisang"]') as HTMLButtonElement;
+    act(() => deleteMealBtn.click());
+    expect(status()).toContain("Oatmeal Pisang dihapus");
+
+    // Tab Jadwal: tambah agenda baru
+    act(() => navTab("Jadwal").click());
+    const openAddAgendaBtn = container.querySelector('button[aria-label="Tambah jadwal"]') as HTMLButtonElement;
+    act(() => openAddAgendaBtn.click());
+    const agendaInput = container.querySelector('input[aria-label="Nama agenda"]') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(
+        agendaInput,
+        "Jalan santai"
+      );
+      agendaInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const agendaForm = agendaInput.closest("form") as HTMLFormElement;
+    act(() => agendaForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(status()).toContain("Agenda tersimpan");
+
+    // Tab Profil: ubah izin pemrosesan AI
+    act(() => navTab("Profil").click());
+    const consentCheckbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    act(() => consentCheckbox.click());
+    expect(status()).toContain("Izin AI dicabut");
+  });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Calendar, Check, Home, MessageCircle, User, Utensils } from "lucide-react";
+import { BarChart3, Calendar, Check, Home, Info, MessageCircle, User, Utensils } from "lucide-react";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { GoalCelebration } from "../components/GoalCelebration";
 import { HabitChatSheet } from "../components/HabitChatSheet";
@@ -83,13 +83,31 @@ export function MainShell({
     toastTimers.current.push(window.setTimeout(() => setToast(null), 2950));
   };
 
+  const handleToggleAgenda = (id: string) => {
+    const target = store.agendas.find((item) => item.id === id);
+    const nextDone = target ? !target.isCompleted : true;
+    store.toggleAgenda(id);
+    showToast(
+      nextDone
+        ? {
+            title: target ? `${target.title} selesai` : "Agenda selesai",
+            detail: "Agenda hari ini diperbarui",
+            success: true,
+          }
+        : {
+            title: "Centang agenda dibatalkan",
+            detail: target?.title,
+          }
+    );
+  };
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-canvas">
       {/* Wadah selalu ada supaya pembaca layar membacakan setiap pesan baru. */}
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2"
+        className="pointer-events-none fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-[95] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2"
       >
         {toast && (
           <div
@@ -100,9 +118,13 @@ export function MainShell({
             }}
           >
             <div className="flex items-center gap-2.5">
-              {toast.success && (
+              {toast.success ? (
                 <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-green">
                   <Check className="h-3.5 w-3.5" strokeWidth={3.5} />
+                </span>
+              ) : (
+                <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-blue">
+                  <Info className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </span>
               )}
               <div className="min-w-0">
@@ -138,7 +160,7 @@ export function MainShell({
             agendas={store.agendas}
             latestWeight={store.latestWeight}
             streakDays={store.streakDays}
-            onToggleAgenda={store.toggleAgenda}
+            onToggleAgenda={handleToggleAgenda}
             onSwitchTab={setActiveTab}
             onOpenNotifications={() => setNotificationsOpen(true)}
             notificationsOn={store.notificationsEnabled && notificationSupport() === "granted"}
@@ -152,10 +174,17 @@ export function MainShell({
             weeklyRoutines={store.weeklyRoutines}
             agendas={store.agendas}
             activityDates={store.activityDates}
-            onAddAgenda={store.addAgenda}
+            onAddAgenda={(item) => {
+              store.addAgenda(item);
+              showToast({
+                title: "Agenda tersimpan",
+                detail: `${item.timeLabel} · ${item.title}`,
+                success: true,
+              });
+            }}
             onReplan={onReplan}
             onBack={() => setActiveTab("beranda")}
-            onToggleAgenda={store.toggleAgenda}
+            onToggleAgenda={handleToggleAgenda}
             onOpenWorkout={setWorkoutRoutine}
           />
         )}
@@ -185,7 +214,14 @@ export function MainShell({
               // Perangkat tanpa getar.
             }
           }}
-            onRemoveMeal={store.removeMealLog}
+            onRemoveMeal={(id) => {
+              const target = store.loggedMeals.find((item) => item.id === id);
+              store.removeMealLog(id);
+              showToast({
+                title: target ? `${target.name} dihapus` : "Catatan makanan dihapus",
+                detail: "Asupan hari ini diperbarui",
+              });
+            }}
             onScanPhoto={store.scanFoodPhoto}
             onOpenProfile={() => setActiveTab("profil")}
             onAskAi={(prompt) => {
@@ -194,7 +230,17 @@ export function MainShell({
             }}
             dailyMealsFresh={store.dailyMealsFresh}
             dailyMealsStatus={store.dailyMealsStatus}
-            onEnsureDailyMeals={(force) => void store.ensureDailyMeals(force)}
+            onEnsureDailyMeals={(force) => {
+              void store.ensureDailyMeals(force).then((updated) => {
+                if (force && updated) {
+                  showToast({
+                    title: "Menu baru siap",
+                    detail: "Disusun oleh Nutrition AI sesuai profilmu",
+                    success: true,
+                  });
+                }
+              });
+            }}
             onSuggestFromPantry={store.suggestFromPantry}
           />
         )}
@@ -214,8 +260,29 @@ export function MainShell({
             activityDates={store.activityDates}
             weeklyReview={store.weeklyReview}
             weeklyReviewLoading={store.weeklyReviewStatus === "loading"}
-            onEnsureWeeklyReview={(force) => void store.ensureWeeklyReview(force)}
-            onSaveWeight={store.addWeightEntry}
+            onEnsureWeeklyReview={(force) => {
+              void store.ensureWeeklyReview(force).then((mode) => {
+                if (force && (mode === "ai" || mode === "local")) {
+                  showToast({
+                    title: "Evaluasi mingguan diperbarui",
+                    detail: mode === "ai" ? "Analisis 7 hari dari Progress AI" : "Dihitung dari catatanmu",
+                    success: true,
+                  });
+                }
+              });
+            }}
+            onSaveWeight={(weightKg) => {
+              const wasLogged = store.weightLoggedToday;
+              const ok = store.addWeightEntry(weightKg);
+              if (ok !== false) {
+                showToast({
+                  title: wasLogged ? "Berat badan diperbarui" : "Berat badan tersimpan",
+                  detail: `${weightKg.toFixed(1).replace(".", ",")} kg dicatat untuk hari ini`,
+                  success: true,
+                });
+              }
+              return ok;
+            }}
             onBack={() => setActiveTab("beranda")}
           />
         )}
@@ -227,7 +294,21 @@ export function MainShell({
             targetProteinG={store.targetProteinG}
             aiPlan={store.aiPlan}
             consent={store.consent}
-            onConsentChange={store.setConsent}
+            onConsentChange={(value) => {
+              store.setConsent(value);
+              showToast(
+                value
+                  ? {
+                      title: "Izin pengolahan data aktif",
+                      detail: "Fitur multi-agen AI dan Food Vision siap dipakai",
+                      success: true,
+                    }
+                  : {
+                      title: "Izin AI dicabut",
+                      detail: "Aplikasi memakai simulasi lokal",
+                    }
+              );
+            }}
             onReplan={onReplan}
             onShowIntro={onShowIntro}
             onSignOut={onSignOut}
@@ -263,6 +344,15 @@ export function MainShell({
           onChange={(on) => {
             store.setNotificationsEnabled(on);
             if (!on) void disablePush(sessionToken);
+            showToast(
+              on
+                ? {
+                    title: "Pengingat agenda diaktifkan",
+                    detail: "Notifikasi muncul saat jam agenda tiba",
+                    success: true,
+                  }
+                : { title: "Pengingat agenda dimatikan" }
+            );
           }}
           onClose={() => setNotificationsOpen(false)}
           pushActive={pushActive}
@@ -276,7 +366,11 @@ export function MainShell({
           onLoad={store.loadWorkout}
           onComplete={() => {
             store.completeWorkout();
-            showToast("Latihan tercatat sebagai aktivitas hari ini.");
+            showToast({
+              title: "Latihan selesai dicatat",
+              detail: "Aktivitas hari ini dan runtunmu diperbarui",
+              success: true,
+            });
           }}
           onClose={() => setWorkoutRoutine(null)}
         />
@@ -296,6 +390,7 @@ export function MainShell({
           store={store}
           initialPrompt={pendingChatPrompt}
           onConsumeInitialPrompt={() => setPendingChatPrompt(null)}
+          onNotify={showToast}
           onClose={() => setChatOpen(false)}
         />
       )}

@@ -1082,11 +1082,11 @@ export function useHabitFitStore() {
 
   /** Minta menu hari ini ke Nutrition AI, sekali per hari. `force` membuat ulang menu. */
   const ensureDailyMeals = useCallback(
-    async (force = false) => {
+    async (force = false): Promise<boolean | void> => {
       const day = todayISO();
       if (!force && dailyMeals?.date === day && dailyMeals.meals.length > 0) return;
       if (dailyMealsRequest.current === day) return;
-      if (aiAccessError() || !onboarded) return;
+      if (aiAccessError() || !onboarded) return false;
       dailyMealsRequest.current = day;
       setDailyMealsStatus("loading");
       try {
@@ -1103,15 +1103,16 @@ export function useHabitFitStore() {
         if (!result.ok) {
           if (result.kind === "unauthorized") expireSession();
           setDailyMealsStatus("error");
-          return;
+          return false;
         }
         const meals = parseDailyMeals(result.data);
         if (meals.length === 0) {
           setDailyMealsStatus("error");
-          return;
+          return false;
         }
         setDailyMeals({ date: day, meals });
         setDailyMealsStatus("idle");
+        return true;
       } finally {
         dailyMealsRequest.current = null;
       }
@@ -1159,7 +1160,7 @@ export function useHabitFitStore() {
 
   /** Evaluasi 7 hari terakhir dari Progress AI, dibuat paling sering sekali sehari. */
   const ensureWeeklyReview = useCallback(
-    async (force = false) => {
+    async (force = false): Promise<"ai" | "local" | void> => {
       const day = todayISO();
       if (!force && weeklyReview?.date === day) return;
       if (weeklyReviewLoading.current) return;
@@ -1167,7 +1168,7 @@ export function useHabitFitStore() {
       const fallback = () => localWeeklyReview(weekStats(days, targetCalories), targetCalories, day);
       if (aiAccessError() || !onboarded || days.every((d) => d.kcal === null && d.weight === null)) {
         setWeeklyReview(fallback());
-        return;
+        return "local";
       }
       weeklyReviewLoading.current = true;
       setWeeklyReviewStatus("loading");
@@ -1183,19 +1184,21 @@ export function useHabitFitStore() {
         if (!result.ok && result.kind === "unauthorized") expireSession();
         const raw = result.ok ? result.data : null;
         const summary = raw && typeof raw.summary === "string" ? raw.summary.trim() : "";
+        const usedAi = Boolean(raw && summary);
         setWeeklyReview(
-          raw && summary
+          usedAi
             ? {
                 date: day,
                 summary,
-                highlights: Array.isArray(raw.highlights)
-                  ? raw.highlights.filter((h): h is string => typeof h === "string" && h.trim() !== "").slice(0, 3)
+                highlights: Array.isArray(raw!.highlights)
+                  ? raw!.highlights.filter((h): h is string => typeof h === "string" && h.trim() !== "").slice(0, 3)
                   : [],
-                focus: typeof raw.focus === "string" ? raw.focus.trim() : "",
+                focus: typeof raw!.focus === "string" ? raw!.focus.trim() : "",
                 source: "ai",
               }
             : fallback()
         );
+        return usedAi ? "ai" : "local";
       } finally {
         weeklyReviewLoading.current = false;
         setWeeklyReviewStatus("idle");

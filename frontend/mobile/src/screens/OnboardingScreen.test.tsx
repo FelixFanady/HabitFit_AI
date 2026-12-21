@@ -117,4 +117,52 @@ describe("Onboarding langkah 2: kotak Lainnya", () => {
     expect(current.foodAllergies).toEqual([]);
     expect(input.value).toBe("");
   });
+
+  it("kartu Medical AI memperbarui status dan ringkasan filter sesuai pilihan", () => {
+    expect(container.textContent).toContain("Standar Aman");
+    clickButton("Seafood");
+    clickButton("Maag");
+    const text = container.textContent ?? "";
+    expect(text).toContain("Filter Aktif");
+    expect(text).toContain("Bebas seafood");
+    expect(text).toContain("Pantau maag");
+    expect(text).toContain("1 dipilih");
+  });
+});
+
+describe("Onboarding langkah 3: pola makan, aktivitas, dan pratinjau ritme", () => {
+  it("mengubah pola makan, aktivitas, dan waktu tersibuk memperbarui pratinjau jadwal", () => {
+    clickButton(/Lanjut/); // langkah 3
+    expect(container.textContent).toContain("Pratinjau ritme harianmu");
+    expect(container.textContent).toContain("06.00"); // bangun 05:30 -> latihan 06.00
+
+    clickButton(/Vegetarian/);
+    expect(current.dietPreference).toBe("Vegetarian");
+
+    clickButton(/Tinggi/);
+    expect(current.activityLevel).toBe("Tinggi");
+
+    clickButton("Pagi");
+    expect(current.busiestTime).toBe("Pagi");
+    expect(container.textContent).toContain("17.00"); // waktu sibuk pagi -> latihan sore
+  });
+});
+
+describe("Onboarding langkah 1: tampilan visual & kalkulasi langsung", () => {
+  it("menampilkan spektrum BMI, berat sehat, energi basal (BMR), dan tombol stepper", () => {
+    clickButton("Kembali");
+    const text = container.textContent ?? "";
+    expect(text).toContain("Indeks Massa Tubuh Awal");
+    expect(text).toContain("Berat sehat");
+    expect(text).toContain("Energi basal");
+    expect(text).not.toContain("5 Agen AI HabitFit");
+
+    const addWeight = container.querySelector('button[aria-label="Perbesar berat"]') as HTMLButtonElement;
+    act(() => addWeight.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(current.weightKg).toBe(72.5);
+
+    const subAge = container.querySelector('button[aria-label="Kurangi usia"]') as HTMLButtonElement;
+    act(() => subAge.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(current.age).toBe(21);
+  });
 });

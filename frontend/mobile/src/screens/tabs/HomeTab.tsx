@@ -1,4 +1,4 @@
-import { Bell, BellRing, Check, ChevronRight, Flame, Sparkles } from "lucide-react";
+import { Bell, BellRing, Check, ChevronRight, Clock, Flame, Scale, Sparkles, Utensils } from "lucide-react";
 import { HomeTour } from "../../components/HomeTour";
 import { ShibaMascot } from "../../components/ShibaMascot";
 import { poseForGoal } from "../../lib/shiba";
@@ -200,65 +200,99 @@ export function HomeTab({
       </section>
 
       {/* Arahan coordinator */}
-      <div data-tour="coordinator" className="flex items-start gap-3 rounded-[24px] bg-surface p-4 shadow-card">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-blueTint text-brand-blue">
-          <Sparkles className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-brand-blue">
-            {aiPlan?.source === "local" ? "Simulasi lokal" : "Coordinator AI"}
-          </p>
-          <p data-coordinator-message className="mt-0.5 break-words text-[15px] leading-snug text-ink">
-            {coordinatorLine(coordinatorBanner)}
-          </p>
-          {aiPlan?.source === "local" && (
-            <p className="mt-1 text-[12px] leading-snug text-brand-orangeDark">Bukan hasil AI.</p>
-          )}
-
-          {/* Langkah berikutnya: bisa langsung dicentang dari sini */}
-          {nextAgenda ? (
-            <div className="mt-3 flex items-center gap-3 rounded-2xl bg-canvas p-2.5 pl-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                  Berikutnya · {nextAgenda.timeLabel}
-                </p>
-                {/* Kalimat agenda tampil utuh, turun ke baris berikutnya bila panjang */}
-                <p className="break-words text-[15px] font-medium leading-snug text-ink">
-                  {nextAgenda.title}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label={`Tandai selesai: ${nextAgenda.title}`}
-                onClick={() => onToggleAgenda(nextAgenda.id)}
-                className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-brand-orange px-3.5 text-[12px] font-semibold text-white active:bg-brand-orangeDark"
+      <div data-tour="coordinator" className="rounded-[24px] bg-surface p-4 shadow-card">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                aiPlan?.source === "local"
+                  ? "bg-brand-orangeTint text-brand-orange"
+                  : "bg-brand-blueTint text-brand-blue"
+              }`}
+            >
+              <Sparkles className="h-[18px] w-[18px]" />
+            </span>
+            <div>
+              <p
+                className={`text-[13px] font-bold leading-tight ${
+                  aiPlan?.source === "local" ? "text-brand-orangeDark" : "text-brand-blue"
+                }`}
               >
-                <Check className="h-4 w-4" aria-hidden />
-                Selesai
-              </button>
+                {aiPlan?.source === "local" ? "Simulasi lokal" : "Coordinator AI"}
+              </p>
+              <p className="text-[11px] text-muted">
+                {aiPlan?.source === "local" ? "Bukan hasil AI" : "Arahan utama hari ini"}
+              </p>
             </div>
-          ) : (
-            allDone && (
-              <p className="mt-2 text-[13px] font-medium text-brand-green">Semua agenda hari ini selesai!</p>
-            )
-          )}
+          </div>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              aiPlan?.source === "local"
+                ? "bg-brand-orangeTint text-brand-orangeDark"
+                : "bg-brand-blueTint text-brand-blue"
+            }`}
+          >
+            {aiPlan?.source === "local" ? "Simulasi" : "Fokus hari ini"}
+          </span>
+        </div>
 
-          {actions.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {actions.slice(0, 2).map((action) => (
+        <p data-coordinator-message className="mt-3 break-words text-[15px] font-medium leading-relaxed text-ink">
+          {coordinatorLine(coordinatorBanner)}
+        </p>
+
+        {/* Langkah berikutnya: bisa langsung dicentang dari sini */}
+        {nextAgenda ? (
+          <div className="mt-3.5 flex items-center justify-between gap-3 rounded-2xl bg-canvas p-3">
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-brand-blue">
+                <Clock className="h-3 w-3 shrink-0" aria-hidden />
+                <span>Berikutnya · {nextAgenda.timeLabel}</span>
+              </p>
+              {/* Kalimat agenda tampil utuh, turun ke baris berikutnya bila panjang */}
+              <p className="mt-0.5 break-words text-[15px] font-semibold leading-snug text-ink">
+                {nextAgenda.title}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label={`Tandai selesai: ${nextAgenda.title}`}
+              onClick={() => onToggleAgenda(nextAgenda.id)}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-brand-orange px-4 text-[12px] font-semibold text-white shadow-sm active:bg-brand-orangeDark"
+            >
+              <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+              Selesai
+            </button>
+          </div>
+        ) : (
+          allDone && (
+            <div className="mt-3.5 flex items-center gap-2 rounded-2xl bg-brand-greenTint px-3.5 py-2.5 text-[13px] font-semibold text-brand-green">
+              <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden />
+              <span>Semua agenda hari ini selesai!</span>
+            </div>
+          )
+        )}
+
+        {actions.length > 0 && (
+          <div className={`mt-3 grid gap-2 ${actions.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+            {actions.slice(0, 2).map((action) => {
+              const Icon = action.tab === "nutrisi" ? Utensils : Scale;
+              return (
                 <button
                   key={action.label}
                   type="button"
                   onClick={() => onSwitchTab(action.tab)}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-brand-blueTint px-3 text-[12px] font-semibold text-brand-blue active:bg-brand-blue/20"
+                  className="flex min-h-[40px] items-center justify-between gap-2 rounded-2xl bg-brand-blueTint px-3 py-2 text-left text-[12px] font-semibold text-brand-blue active:bg-brand-blue/15"
                 >
-                  {action.label}
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{action.label}</span>
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Agenda */}

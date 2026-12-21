@@ -80,4 +80,41 @@ describe("Diskusi Agen", () => {
     expect(text).toContain("1 AI dalam antrean ulang otomatis");
     expect(container.querySelectorAll("[data-testid^='agent-skeleton-']").length).toBe(4);
   });
+
+  it("kartu dengan fullRationale bisa dibuka dan ditutup serta menampilkan kesimpulan akhir", () => {
+    const richMessages: DeliberationMessage[] = [
+      { agent: "coordinator", tag: "Baru saja", message: "Profil diterima." },
+      {
+        agent: "nutrition",
+        tag: "Usulan",
+        message: "Fokus protein cukup.",
+        latencyMs: 1800,
+        fullRationale: "Pertimbangan auditabel\n- **Asupan** seimbang.\n\nRingkasan utama\nFokus protein cukup.",
+      },
+      { agent: "coordinator", tag: "Kesimpulan", message: "Jalan pagi dan makan teratur." },
+    ];
+    act(() =>
+      root.render(
+        <DeliberationScreen
+          messages={richMessages}
+          isDeliberating={false}
+          onStartDeliberation={() => undefined}
+          onViewSummary={() => undefined}
+        />
+      )
+    );
+
+    const textBefore = container.textContent ?? "";
+    expect(textBefore).toContain("Rencana siap dari diskusi lima AI");
+    expect(textBefore).toContain("Kesimpulan Coordinator AI");
+    expect(textBefore).toContain("1,8 dtk");
+    expect(textBefore).not.toContain("Asupan seimbang.");
+
+    const toggleBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Lihat alasan audit")
+    )!;
+    act(() => toggleBtn.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(container.textContent).toContain("Asupan seimbang.");
+    expect(toggleBtn.textContent).toContain("Sembunyikan alasan");
+  });
 });
