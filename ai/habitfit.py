@@ -11,6 +11,7 @@ from time import perf_counter
 from typing import Any
 
 from . import coach
+from . import rag_chat
 from .agent_base import SpecialistAgent
 from .llm_gateway import GatewayResponse, LLMGateway
 from .openrouter_client import ChatResponse, OpenRouterClient, OpenRouterError
@@ -427,6 +428,23 @@ Return valid JSON only with these keys:
         """Evaluasi 7 hari terakhir dari Progress AI."""
         return coach.generate_weekly_review(self._call_chat, profile, days=days, targets=targets)
 
+    def chat_with_rag(
+        self,
+        *,
+        message: str,
+        history: list[dict[str, str]],
+        profile: dict[str, Any],
+        user_context: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Chatbot RAG seputar gym, nutrisi, dan data kesehatan pengguna dengan guardrail ketat."""
+        return rag_chat.answer_rag_chat(
+            self._call_chat,
+            message=message,
+            history=history,
+            profile=profile,
+            user_context=user_context,
+        )
+
     def generate_pantry_meals(
         self,
         *,
@@ -464,12 +482,13 @@ Return valid JSON only with these keys:
         diet_prefs = (profile or {}).get("dietary_preferences") or []
 
         system_prompt = """You are HabitFit Food Vision AI combining Nutrition AI and Medical AI.
-Analyze the food photo carefully in Indonesian. Estimate dish name, portion, calories (kcal),
-protein (g), carbs (g), and fat (g). Also evaluate safety against the user's allergies
-and medical conditions (e.g., maag/GERD, hipertensi, diabetes, alergi kacang/seafood).
+Analyze the photo carefully in Indonesian. First determine whether the photo actually shows food or a drink (`is_food`: true or false).
+If the photo is NOT food or drink (for example: handwritten notes, documents, objects, people, empty table), set `is_food` to false, `calories_kcal` to 0, `protein_g` to 0, `carbs_g` to 0, `fat_g` to 0, and `food_name` to `"Bukan makanan (<short description>)"`.
+If it IS food or drink, estimate dish name, portion, calories (kcal), protein (g), carbs (g), and fat (g), and evaluate safety against the user's allergies and medical conditions (e.g., maag/GERD, hipertensi, diabetes, alergi kacang/seafood).
 Never diagnose or invent unseen ingredients; state uncertainty clearly.
 
 Return valid JSON only with keys:
+- is_food: boolean
 - food_name: string
 - estimated_portion: string
 - calories_kcal: integer

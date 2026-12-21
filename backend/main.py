@@ -6,6 +6,7 @@ import base64
 import binascii
 from collections import deque
 from datetime import datetime, timezone
+from functools import lru_cache
 import json
 import logging
 from typing import Any
@@ -23,6 +24,7 @@ from .accounts import AccountError, Database, User
 from .push import PushScheduler, sanitize_reminders, send_push
 from .schemas import (
     AuthResponse,
+    ChatRequest,
     ConfigStatusResponse,
     ConsultationRequest,
     Credentials,
@@ -667,6 +669,33 @@ def generate_pantry_meals(
         raise _ai_unavailable(error) from error
     # Foto dapur tidak disimpan: hanya dianalisis lalu dibuang.
     return result
+
+
+@app.post("/api/v1/ai/chat")
+def chat_rag(
+    req: ChatRequest,
+    request: Request,
+    user: AuthUser = Depends(current_user),
+) -> dict[str, Any]:
+    """Chatbot RAG dengan data kesehatan pengguna & guardrail anti-injection."""
+    _limit(
+        request,
+        user,
+        scope="chat",
+        per_minute=max(settings.rate_limit_ai_per_minute * 4, 30),
+    )
+    _require_consent(req.privacy)
+    profile = _validated_profile(req.profile)
+    try:
+        coordinator = HabitFitCoordinator()
+        return coordinator.chat_with_rag(
+            message=req.message,
+            history=req.history,
+            profile=profile,
+            user_context=req.user_context,
+        )
+    except OpenRouterError as error:
+        raise _ai_unavailable(error) from error
 
 
 @app.post("/api/v1/ai/food-vision")

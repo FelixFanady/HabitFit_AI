@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Calendar, Check, Home, User, Utensils } from "lucide-react";
+import { BarChart3, Calendar, Check, Home, MessageCircle, User, Utensils } from "lucide-react";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { GoalCelebration } from "../components/GoalCelebration";
+import { HabitChatSheet } from "../components/HabitChatSheet";
 import { HomeTour } from "../components/HomeTour";
 import { NotificationSheet } from "../components/NotificationSheet";
 import { WorkoutSession } from "../components/WorkoutSession";
@@ -50,6 +51,7 @@ export function MainShell({
   // Toast: judul wajib, keterangan dan ikon centang opsional (dipakai untuk konfirmasi catat makanan).
   const [toast, setToast] = useState<{ title: string; detail?: string; success?: boolean } | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [workoutRoutine, setWorkoutRoutine] = useState<WeeklyRoutine | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const online = useOnlineStatus();
@@ -282,6 +284,21 @@ export function MainShell({
           label={TOUR_LABELS[activeTab]}
           onFinish={() => store.finishTabTour(activeTab)}
         />
+      )}
+
+      {chatOpen && <HabitChatSheet store={store} onClose={() => setChatOpen(false)} />}
+
+      {/* Tombol mengambang untuk membuka Chatbot RAG HabitFit AI */}
+      {!chatOpen && !workoutRoutine && (
+        <button
+          type="button"
+          onClick={() => setChatOpen(true)}
+          aria-label="Tanya HabitFit AI"
+          className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 items-center gap-2 rounded-full bg-brand-orange px-4 text-[13px] font-semibold text-white shadow-lg active:bg-brand-orangeDark"
+        >
+          <MessageCircle className="h-5 w-5" />
+          <span>Tanya AI</span>
+        </button>
       )}
 
       {/* Navigation bar berbentuk pill yang mengambang 16px di atas dasar layar (atau di atas home indicator iPhone). */}

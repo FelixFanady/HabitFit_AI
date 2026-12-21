@@ -292,3 +292,36 @@ export function analyzeFoodPhotoBase64(params: {
     { token: params.token, timeoutMs: VISION_TIMEOUT_MS }
   );
 }
+
+export interface RagChatResponse {
+  reply: string;
+  blocked: boolean;
+  retrieved_sources: string[];
+  provider_used?: string;
+  model_used?: string;
+  latency_ms?: number;
+}
+
+export function sendRagChat(params: {
+  message: string;
+  clientId?: string;
+  history: { role: "user" | "assistant"; content: string }[];
+  profile: UserProfile;
+  userContext: Record<string, unknown>;
+  token?: string | null;
+  consent: boolean;
+}): Promise<ApiResult<RagChatResponse>> {
+  const payload = buildBackendPayload(params.profile, params.consent);
+  return postJson(
+    "/api/v1/ai/chat",
+    {
+      message: params.message,
+      client_id: params.clientId,
+      history: params.history.slice(-6),
+      profile: payload.profile,
+      privacy: payload.privacy,
+      user_context: params.userContext,
+    },
+    { token: params.token, timeoutMs: COACH_TIMEOUT_MS }
+  );
+}

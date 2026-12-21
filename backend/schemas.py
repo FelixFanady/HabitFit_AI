@@ -63,6 +63,15 @@ class WeeklyReviewRequest(BaseModel):
     targets: dict[str, Any] = Field(default_factory=dict)
 
 
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=600)
+    client_id: str | None = Field(default=None, max_length=64)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=8)
+    profile: dict[str, Any]
+    privacy: dict[str, Any] = Field(default_factory=dict)
+    user_context: dict[str, Any] = Field(default_factory=dict)
+
+
 class PushKeys(BaseModel):
     p256dh: str = Field(max_length=200)
     auth: str = Field(max_length=100)
