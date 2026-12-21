@@ -12,6 +12,20 @@ class ConsultationRequest(BaseModel):
     privacy: dict[str, Any] = Field(default_factory=dict)
 
 
+class SingleAgentConsultationRequest(BaseModel):
+    agent: str = Field(min_length=2, max_length=32)
+    profile: dict[str, Any]
+    daily_context: dict[str, Any] = Field(default_factory=dict)
+    privacy: dict[str, Any] = Field(default_factory=dict)
+
+
+class SynthesizeConsultationRequest(BaseModel):
+    profile: dict[str, Any]
+    daily_context: dict[str, Any] = Field(default_factory=dict)
+    privacy: dict[str, Any] = Field(default_factory=dict)
+    specialist_results: list[dict[str, Any]] = Field(default_factory=list, max_length=10)
+
+
 class FoodVisionBase64Request(BaseModel):
     image_base64: str
     mime_type: str = "image/jpeg"

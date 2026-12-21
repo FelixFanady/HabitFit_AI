@@ -2,7 +2,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeliberationScreen } from "./DeliberationScreen";
-import type { DeliberationMessage } from "../types/habitfit";
+import type { AgentDeliberationState, DeliberationMessage } from "../types/habitfit";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,5 +48,36 @@ describe("Diskusi Agen", () => {
 
   it("agen yang berhasil tetap tampil normal", () => {
     expect(container.textContent).toContain("Porsi kecil tapi sering.");
+  });
+
+  it("menampilkan skeleton loading untuk AI yang belum balas dan status antrean ulang saat gagal", () => {
+    const partialStates: AgentDeliberationState[] = [
+      {
+        domain: "medical",
+        status: "done",
+        attempts: 1,
+        message: { agent: "medical", tag: "Koreksi", message: "Aman untuk olahraga ringan." },
+      },
+      { domain: "nutrition", status: "queued", attempts: 2 },
+      { domain: "fitness", status: "pending", attempts: 1 },
+      { domain: "behavioral", status: "pending", attempts: 1 },
+      { domain: "progress", status: "pending", attempts: 1 },
+    ];
+    act(() =>
+      root.render(
+        <DeliberationScreen
+          messages={[{ agent: "coordinator", tag: "Baru saja", message: "Profil diterima." }]}
+          agentStates={partialStates}
+          isDeliberating={true}
+          onStartDeliberation={() => undefined}
+          onViewSummary={() => undefined}
+        />
+      )
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("Aman untuk olahraga ringan.");
+    expect(text).toContain("Antrean ulang #2");
+    expect(text).toContain("1 AI dalam antrean ulang otomatis");
+    expect(container.querySelectorAll("[data-testid^='agent-skeleton-']").length).toBe(4);
   });
 });

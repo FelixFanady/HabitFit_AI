@@ -55,14 +55,14 @@ class GeminiClient:
     def __init__(
         self,
         api_key: str,
-        default_model: str = "gemini-2.5-flash",
-        vision_model: str = "gemini-2.5-flash",
-        timeout_seconds: int = 30,
+        default_model: str = "gemini-3.5-flash",
+        vision_model: str = "gemini-3.5-flash",
+        timeout_seconds: int = 25,
         *,
-        max_attempts: int = 3,
-        retry_base_seconds: float = 1.0,
+        max_attempts: int = 2,
+        retry_base_seconds: float = 0.6,
         fallback_models: tuple[str, ...] = (),
-        total_deadline_seconds: float = 45.0,
+        total_deadline_seconds: float = 25.0,
         sleep=time.sleep,
     ) -> None:
         if _is_placeholder(api_key):
@@ -71,7 +71,7 @@ class GeminiClient:
                 retryable=True,
             )
         self.api_key = api_key.strip()
-        self.default_model = default_model.strip() or "gemini-2.5-flash"
+        self.default_model = default_model.strip() or "gemini-3.5-flash"
         self.vision_model = vision_model.strip() or self.default_model
         self.timeout_seconds = max(1, timeout_seconds)
         self.max_attempts = max(1, max_attempts)
@@ -85,18 +85,18 @@ class GeminiClient:
         project_root = Path(__file__).resolve().parents[1]
         load_dotenv(project_root / ".env")
         try:
-            timeout = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "30"))
+            timeout = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "25"))
         except ValueError as error:
             raise GeminiError("GEMINI_TIMEOUT_SECONDS harus berupa angka bulat.") from error
         return cls(
             api_key=os.getenv("GEMINI_API_KEY", ""),
-            default_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-            vision_model=os.getenv("GEMINI_VISION_MODEL", "gemini-2.5-flash"),
+            default_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
+            vision_model=os.getenv("GEMINI_VISION_MODEL", "gemini-3.5-flash"),
             timeout_seconds=timeout,
-            max_attempts=_int_env("GEMINI_MAX_ATTEMPTS", 3),
-            retry_base_seconds=float(os.getenv("GEMINI_RETRY_BASE_SECONDS", "1.0") or 1.0),
+            max_attempts=_int_env("GEMINI_MAX_ATTEMPTS", 2),
+            retry_base_seconds=float(os.getenv("GEMINI_RETRY_BASE_SECONDS", "0.6") or 0.6),
             fallback_models=tuple(
-                os.getenv("GEMINI_FALLBACK_MODELS", "gemini-2.5-flash-lite,gemini-2.5-flash").split(",")
+                os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-2.5-flash").split(",")
             ),
         )
 

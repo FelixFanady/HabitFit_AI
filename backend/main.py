@@ -31,6 +31,8 @@ from .schemas import (
     PantryRequest,
     PushSubscribeRequest,
     PushUnsubscribeRequest,
+    SingleAgentConsultationRequest,
+    SynthesizeConsultationRequest,
     WeeklyReviewRequest,
     WorkoutRequest,
 )
@@ -440,6 +442,92 @@ def consult_multi_agent(
     provider_rows = _record_plan_telemetry(plan, profile=validated["profile"])
     # Telemetri opsional ke Supabase dikirim di latar belakang agar server yang lambat/mati
     # tidak menunda jawaban ke pengguna. Tidak ada data pengguna di dalamnya.
+    if supabase_service.enabled:
+        background.add_task(supabase_service.insert_rows, "ai_provider_logs", provider_rows)
+
+    return plan
+
+
+@app.post("/api/v1/ai/consult/agent")
+def consult_single_agent(
+    req: SingleAgentConsultationRequest,
+    request: Request,
+    user: AuthUser = Depends(current_user),
+) -> dict[str, Any]:
+    """Jalankan satu agen spesialis secara terpisah agar UI bisa menampilkan hasil bertahap."""
+    _limit(
+        request,
+        user,
+        scope="ai_step",
+        per_minute=max(settings.rate_limit_ai_per_minute * 8, 48),
+    )
+    _require_consent(req.privacy)
+
+    raw_payload = {
+        "profile": req.profile,
+        "daily_context": req.daily_context,
+        "privacy": req.privacy,
+    }
+    try:
+        validated = validate_payload(raw_payload)
+    except InputValidationError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    # Pertahankan medical_safety_boundary yang dikirim klien dari hasil Medical AI.
+    daily_context = dict(validated["daily_context"])
+    if isinstance(req.daily_context.get("medical_safety_boundary"), str):
+        daily_context["medical_safety_boundary"] = req.daily_context["medical_safety_boundary"]
+
+    try:
+        coordinator = HabitFitCoordinator()
+        return coordinator.consult_single_agent(
+            agent_key=req.agent,
+            profile=validated["profile"],
+            daily_context=daily_context,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except OpenRouterError as error:
+        raise _ai_unavailable(error) from error
+
+
+@app.post("/api/v1/ai/consult/synthesize")
+def synthesize_consultation(
+    req: SynthesizeConsultationRequest,
+    request: Request,
+    background: BackgroundTasks,
+    user: AuthUser = Depends(current_user),
+) -> dict[str, Any]:
+    """Sintesis rencana harian akhir dari hasil 5 agen spesialis."""
+    _limit(
+        request,
+        user,
+        scope="ai_step",
+        per_minute=max(settings.rate_limit_ai_per_minute * 8, 48),
+    )
+    _require_consent(req.privacy)
+
+    raw_payload = {
+        "profile": req.profile,
+        "daily_context": req.daily_context,
+        "privacy": req.privacy,
+    }
+    try:
+        validated = validate_payload(raw_payload)
+    except InputValidationError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    try:
+        coordinator = HabitFitCoordinator()
+        plan = coordinator.synthesize_plan(
+            profile=validated["profile"],
+            daily_context=validated["daily_context"],
+            specialist_items=req.specialist_results,
+        )
+    except OpenRouterError as error:
+        raise _ai_unavailable(error) from error
+
+    provider_rows = _record_plan_telemetry(plan, profile=validated["profile"])
     if supabase_service.enabled:
         background.add_task(supabase_service.insert_rows, "ai_provider_logs", provider_rows)
 

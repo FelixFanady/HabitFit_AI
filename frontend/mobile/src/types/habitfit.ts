@@ -6,6 +6,30 @@ export type AgentDomain =
   | "behavioral"
   | "progress";
 
+export type SpecialistAgentDomain =
+  | "medical"
+  | "nutrition"
+  | "fitness"
+  | "behavioral"
+  | "progress";
+
+export const SPECIALIST_AGENT_ORDER: SpecialistAgentDomain[] = [
+  "medical",
+  "nutrition",
+  "fitness",
+  "behavioral",
+  "progress",
+];
+
+export type AgentFetchStatus = "pending" | "queued" | "retrying" | "done";
+
+export interface AgentDeliberationState {
+  domain: SpecialistAgentDomain;
+  status: AgentFetchStatus;
+  attempts: number;
+  message?: DeliberationMessage;
+}
+
 export type AppStage =
   | "register"
   | "intro"

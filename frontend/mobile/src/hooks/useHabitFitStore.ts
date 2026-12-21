@@ -7,7 +7,9 @@ import {
   generatePantryMeals,
   generateWeeklyReview,
   generateWorkout,
-  runMultiAgentConsultation,
+  runSingleAgentConsultation,
+  synthesizeConsultation,
+  type SingleAgentResult,
 } from "../lib/api";
 import { parseDailyMeals, parsePantry, parseWorkout, recordIntake, workoutKey } from "../lib/coach";
 import {
@@ -49,22 +51,25 @@ import {
   pushRemoteState,
   saveSyncMeta,
 } from "../lib/sync";
-import type {
-  AgentDomain,
-  AgendaItem,
-  AiPlan,
-  DailyIntake,
-  DailyMeals,
-  DeliberationMessage,
-  FoodVisionResult,
-  MainTab,
-  MealLog,
-  PantryResult,
-  UserProfile,
-  WeeklyReview,
-  WeeklyRoutine,
-  WeightEntry,
-  WorkoutPlan,
+import {
+  SPECIALIST_AGENT_ORDER,
+  type AgentDeliberationState,
+  type AgentDomain,
+  type AgendaItem,
+  type AiPlan,
+  type DailyIntake,
+  type DailyMeals,
+  type DeliberationMessage,
+  type FoodVisionResult,
+  type MainTab,
+  type MealLog,
+  type PantryResult,
+  type SpecialistAgentDomain,
+  type UserProfile,
+  type WeeklyReview,
+  type WeeklyRoutine,
+  type WeightEntry,
+  type WorkoutPlan,
 } from "../types/habitfit";
 
 export type DailyMealsStatus = "idle" | "loading" | "error";
@@ -229,7 +234,12 @@ export function useHabitFitStore() {
   const weeklyRoutines = useMemo(() => aiPlan?.weekly ?? [], [aiPlan]);
 
   const [deliberationMessages, setDeliberationMessages] = useState<DeliberationMessage[]>([]);
+  const [agentStates, setAgentStates] = useState<AgentDeliberationState[]>(() =>
+    SPECIALIST_AGENT_ORDER.map((domain) => ({ domain, status: "pending", attempts: 0 }))
+  );
   const [isDeliberating, setIsDeliberating] = useState<boolean>(false);
+  const [isSynthesizing, setIsSynthesizing] = useState<boolean>(false);
+  const deliberationRunRef = useRef(0);
   const [providerSummary, setProviderSummary] = useState<string | null>(null);
 
   const stateRef = useRef({ agendas });
@@ -702,8 +712,13 @@ export function useHabitFitStore() {
   }, []);
 
   const runDeliberation = useCallback(async () => {
+    const runId = ++deliberationRunRef.current;
+    const isStale = () => deliberationRunRef.current !== runId;
+    const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
     setIsDeliberating(true);
-    let plan: AiPlan;
+    setIsSynthesizing(false);
+    let plan: AiPlan | null = null;
     try {
       let note: string | null = null;
       if (!consent) {
@@ -712,75 +727,232 @@ export function useHabitFitStore() {
         note = "belum masuk";
       }
 
-      if (note === null) {
-        const result = await runMultiAgentConsultation(profile, {
-          token: session?.token,
-          consent,
-        });
-        if (!result.ok && result.kind === "unauthorized") expireSession();
-        const parsed = result.ok ? parseAiPlan(result.data) : null;
-        if (result.ok && parsed) {
-          const raw = result.data;
-          if (typeof raw.daily_calorie_target_kcal === "number") {
-            setTargetCalories(Math.round(raw.daily_calorie_target_kcal));
-          }
-          if (typeof raw.daily_protein_target_g === "number") {
-            setTargetProteinG(Math.round(raw.daily_protein_target_g));
-          }
-          setMedicalVetoTriggered(raw.medical_veto_triggered === true);
-          setMedicalAdjustmentDetail(
-            typeof raw.medical_adjustment_note === "string" ? raw.medical_adjustment_note : ""
-          );
-          setCoordinatorBanner(parsed.summary || NO_PLAN_BANNER);
-          setAiPlan(parsed);
-          plan = parsed;
-
-          const feed = raw.deliberation_feed;
-          const reasoning = (raw.agent_reasoning ?? {}) as Record<string, Record<string, unknown>>;
-          const bmi = computeBmi(profile);
-          const items = Array.isArray(feed) ? feed : [];
-          setDeliberationMessages([
-            {
-              agent: "coordinator",
-              tag: "Baru saja",
-              message: `Profil diterima: ${profile.age} th, ${Math.round(profile.heightCm)} cm, ${Math.round(profile.weightKg)} kg, BMI ${bmi.value.toFixed(1).replace(".", ",")}.`,
-            },
-            ...items.map((item) => {
-              const rec = item as Record<string, unknown>;
-              const agentName = String(rec.agent || "Coordinator");
-              const detail = reasoning[agentName];
-              return {
-                agent: domainFromName(agentName),
-                tag: String(rec.tag || "Usulan"),
-                message: oneSentence(String(rec.summary || "")),
-                unavailable: rec.status === "unavailable",
-                fullRationale: detail?.auditable_rationale ? String(detail.auditable_rationale) : undefined,
-                modelUsed: rec.model_used ? String(rec.model_used) : undefined,
-                providerUsed: rec.provider_used ? String(rec.provider_used) : undefined,
-                latencyMs: typeof rec.latency_ms === "number" ? Math.round(rec.latency_ms) : undefined,
-              };
-            }),
-          ]);
-          const providers = (raw.agent_providers ?? {}) as Record<string, unknown>;
-          const main = providers.HabitFit ? String(providers.HabitFit) : "AI";
-          setProviderSummary(
-            raw.fallback_triggered === true ? `${main} (failover aktif)` : main
-          );
-        } else {
-          note = result.ok
-            ? "format respons AI tidak dikenali"
-            : describeApiError(result.kind).toLowerCase();
-          plan = applyLocalFallback(profile, note);
-        }
-      } else {
+      if (note !== null) {
         plan = applyLocalFallback(profile, note);
+        setAgentStates(
+          SPECIALIST_AGENT_ORDER.map((domain) => ({ domain, status: "done", attempts: 1 }))
+        );
+      } else {
+        const bmi = computeBmi(profile);
+        const coordinatorIntro: DeliberationMessage = {
+          agent: "coordinator",
+          tag: "Baru saja",
+          message: `Profil diterima: ${profile.age} th, ${Math.round(profile.heightCm)} cm, ${Math.round(profile.weightKg)} kg, BMI ${bmi.value.toFixed(1).replace(".", ",")}.`,
+        };
+        setDeliberationMessages([coordinatorIntro]);
+        setAgentStates(
+          SPECIALIST_AGENT_ORDER.map((domain) => ({ domain, status: "pending", attempts: 0 }))
+        );
+
+        const updateAgentState = (
+          domain: SpecialistAgentDomain,
+          patch: Partial<AgentDeliberationState>
+        ) => {
+          if (isStale()) return;
+          setAgentStates((prev) =>
+            prev.map((item) => (item.domain === domain ? { ...item, ...patch } : item))
+          );
+        };
+
+        const collectedByDomain = new Map<SpecialistAgentDomain, SingleAgentResult>();
+
+        const syncLiveMessages = (finalCoordinatorMsg?: DeliberationMessage) => {
+          if (isStale()) return;
+          const orderedMsgs: DeliberationMessage[] = [coordinatorIntro];
+          for (const domain of SPECIALIST_AGENT_ORDER) {
+            const item = collectedByDomain.get(domain);
+            if (!item) continue;
+            orderedMsgs.push({
+              agent: domain,
+              tag: item.tag || "Usulan",
+              message: oneSentence(item.summary || ""),
+              unavailable: false,
+              fullRationale: item.auditable_rationale,
+              modelUsed: item.model_used,
+              providerUsed: item.provider_used,
+              latencyMs: item.latency_ms,
+            });
+          }
+          if (finalCoordinatorMsg) orderedMsgs.push(finalCoordinatorMsg);
+          setDeliberationMessages(orderedMsgs);
+        };
+
+        // Queue retry: agen yang gagal tetap dicoba ulang dengan jeda bertahap sampai mendapat hasil.
+        const fetchAgentUntilSuccess = async (
+          domain: SpecialistAgentDomain,
+          medicalSafetyBoundary?: string
+        ): Promise<SingleAgentResult | null> => {
+          let attempt = 0;
+          while (!isStale()) {
+            attempt += 1;
+            updateAgentState(domain, {
+              status: attempt === 1 ? "pending" : "retrying",
+              attempts: attempt,
+            });
+            const res = await runSingleAgentConsultation(domain, profile, {
+              token: session?.token,
+              consent,
+              medicalSafetyBoundary,
+            });
+            if (isStale()) return null;
+            if (res.ok) {
+              const msg: DeliberationMessage = {
+                agent: domain,
+                tag: res.data.tag || "Usulan",
+                message: oneSentence(res.data.summary || ""),
+                unavailable: false,
+                fullRationale: res.data.auditable_rationale,
+                modelUsed: res.data.model_used,
+                providerUsed: res.data.provider_used,
+                latencyMs: res.data.latency_ms,
+              };
+              collectedByDomain.set(domain, res.data);
+              updateAgentState(domain, { status: "done", attempts: attempt, message: msg });
+              syncLiveMessages();
+              return res.data;
+            }
+            if (res.kind === "unauthorized") {
+              expireSession();
+              throw new Error("unauthorized");
+            }
+            if (res.kind === "forbidden") {
+              throw new Error("forbidden");
+            }
+            updateAgentState(domain, { status: "queued", attempts: attempt });
+            const backoffMs = Math.min(8000, 1500 * Math.min(attempt, 5));
+            await sleep(backoffMs);
+          }
+          return null;
+        };
+
+        try {
+          // 1. Medical AI berjalan lebih dulu untuk menetapkan batas keamanan medis.
+          const medicalResult = await fetchAgentUntilSuccess("medical");
+          if (isStale() || !medicalResult) return;
+
+          // 2. Empat agen lainnya berjalan paralel; tiap agen tampil begitu selesai & retry jika gagal.
+          const downstreamDomains: SpecialistAgentDomain[] = [
+            "nutrition",
+            "fitness",
+            "behavioral",
+            "progress",
+          ];
+          const downstreamResults = await Promise.all(
+            downstreamDomains.map((domain) =>
+              fetchAgentUntilSuccess(domain, medicalResult.auditable_rationale)
+            )
+          );
+          if (isStale() || downstreamResults.some((r) => r === null)) return;
+
+          const allSpecialistResults: SingleAgentResult[] = [
+            medicalResult,
+            ...(downstreamResults.filter(Boolean) as SingleAgentResult[]),
+          ];
+
+          // 3. Sintesis akhir Coordinator (juga masuk antrean retry bila gagal sementara).
+          setIsSynthesizing(true);
+          let synthAttempt = 0;
+          let synthData: Record<string, unknown> | null = null;
+          while (!isStale()) {
+            synthAttempt += 1;
+            const synthRes = await synthesizeConsultation(profile, allSpecialistResults, {
+              token: session?.token,
+              consent,
+            });
+            if (isStale()) return;
+            if (synthRes.ok) {
+              synthData = synthRes.data;
+              break;
+            }
+            if (synthRes.kind === "unauthorized") {
+              expireSession();
+              throw new Error("unauthorized");
+            }
+            if (synthRes.kind === "forbidden") {
+              throw new Error("forbidden");
+            }
+            await sleep(Math.min(8000, 1500 * Math.min(synthAttempt, 5)));
+          }
+
+          if (isStale() || !synthData) return;
+          const parsed = parseAiPlan(synthData);
+          if (parsed) {
+            if (typeof synthData.daily_calorie_target_kcal === "number") {
+              setTargetCalories(Math.round(synthData.daily_calorie_target_kcal));
+            }
+            if (typeof synthData.daily_protein_target_g === "number") {
+              setTargetProteinG(Math.round(synthData.daily_protein_target_g));
+            }
+            setMedicalVetoTriggered(synthData.medical_veto_triggered === true);
+            setMedicalAdjustmentDetail(
+              typeof synthData.medical_adjustment_note === "string"
+                ? synthData.medical_adjustment_note
+                : ""
+            );
+            setCoordinatorBanner(parsed.summary || NO_PLAN_BANNER);
+            setAiPlan(parsed);
+            plan = parsed;
+
+            const feed = synthData.deliberation_feed;
+            const items = Array.isArray(feed) ? feed : [];
+            const coordItem = items.find(
+              (item) =>
+                domainFromName(String((item as Record<string, unknown>).agent || "")) ===
+                "coordinator"
+            ) as Record<string, unknown> | undefined;
+            const coordSummaryMsg: DeliberationMessage | undefined = coordItem
+              ? {
+                  agent: "coordinator",
+                  tag: String(coordItem.tag || "Ringkasan"),
+                  message: oneSentence(String(coordItem.summary || parsed.summary || "")),
+                  modelUsed: coordItem.model_used ? String(coordItem.model_used) : undefined,
+                  providerUsed: coordItem.provider_used
+                    ? String(coordItem.provider_used)
+                    : undefined,
+                }
+              : parsed.summary
+                ? {
+                    agent: "coordinator",
+                    tag: "Kesimpulan",
+                    message: oneSentence(parsed.summary),
+                  }
+                : undefined;
+            syncLiveMessages(coordSummaryMsg);
+
+            const providers = (synthData.agent_providers ?? {}) as Record<string, unknown>;
+            const main = providers.HabitFit ? String(providers.HabitFit) : "AI";
+            setProviderSummary(
+              synthData.fallback_triggered === true ? `${main} (failover aktif)` : main
+            );
+          } else {
+            plan = applyLocalFallback(profile, "format respons AI tidak dikenali");
+          }
+        } catch (err) {
+          if (isStale()) return;
+          const msg = err instanceof Error ? err.message : "";
+          const fallbackNote =
+            msg === "unauthorized"
+              ? describeApiError("unauthorized").toLowerCase()
+              : msg === "forbidden"
+                ? describeApiError("forbidden").toLowerCase()
+                : "layanan AI tidak tersedia";
+          plan = applyLocalFallback(profile, fallbackNote);
+          setAgentStates(
+            SPECIALIST_AGENT_ORDER.map((domain) => ({ domain, status: "done", attempts: 1 }))
+          );
+        }
       }
 
-      // Agenda dari rencana menggantikan agenda lama dari rencana, agenda manual dipertahankan.
-      const planAgendas = buildAgendaFromPlan(plan, profile);
-      setAgendas((prev) => [...planAgendas, ...prev.filter((a) => a.source === "manual")]);
+      if (plan && !isStale()) {
+        // Agenda dari rencana menggantikan agenda lama dari rencana, agenda manual dipertahankan.
+        const planAgendas = buildAgendaFromPlan(plan, profile);
+        setAgendas((prev) => [...planAgendas, ...prev.filter((a) => a.source === "manual")]);
+      }
     } finally {
-      setIsDeliberating(false);
+      if (!isStale()) {
+        setIsSynthesizing(false);
+        setIsDeliberating(false);
+      }
     }
   }, [applyLocalFallback, consent, expireSession, profile, session]);
 
@@ -1080,7 +1252,9 @@ export function useHabitFitStore() {
     loggedMeals,
     weightHistory,
     deliberationMessages,
+    agentStates,
     isDeliberating,
+    isSynthesizing,
     providerSummary,
     consumedCalories,
     consumedProtein,

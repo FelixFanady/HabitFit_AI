@@ -107,7 +107,9 @@ export default function App() {
     return (
       <DeliberationScreen
         messages={store.deliberationMessages}
+        agentStates={store.agentStates}
         isDeliberating={store.isDeliberating}
+        isSynthesizing={store.isSynthesizing}
         onStartDeliberation={store.runDeliberation}
         onViewSummary={() => setStage("summary")}
       />

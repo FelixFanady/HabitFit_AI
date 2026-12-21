@@ -61,6 +61,18 @@ class HabitFitCoordinator:
         PROGRESS_AGENT,
     )
     agents: tuple[SpecialistAgent, ...] = (medical_agent, *downstream_agents)
+    _agents_by_key: dict[str, SpecialistAgent] = {
+        "medical": MEDICAL_AGENT,
+        "medical ai": MEDICAL_AGENT,
+        "nutrition": NUTRITION_AGENT,
+        "nutrition ai": NUTRITION_AGENT,
+        "fitness": FITNESS_AGENT,
+        "fitness ai": FITNESS_AGENT,
+        "behavioral": BEHAVIORAL_AGENT,
+        "behavioral ai": BEHAVIORAL_AGENT,
+        "progress": PROGRESS_AGENT,
+        "progress ai": PROGRESS_AGENT,
+    }
 
     def __init__(self, client: LLMGateway | OpenRouterClient | None = None) -> None:
         self.client: LLMGateway | OpenRouterClient = client or LLMGateway.from_environment()
@@ -153,12 +165,93 @@ class HabitFitCoordinator:
                 results_by_name[result.agent] = result
         return [results_by_name[agent.name] for agent in self.agents]
 
+    def consult_single_agent(
+        self,
+        agent_key: str,
+        profile: dict[str, Any],
+        daily_context: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Consult a single specialist agent; raises OpenRouterError if unavailable so callers can retry."""
+        agent = self._agents_by_key.get(agent_key.strip().lower())
+        if agent is None:
+            raise ValueError(f"Agen tidak dikenal: {agent_key}")
+        result = self._consult_agent(agent, profile, daily_context)
+        if result.status != "ok":
+            raise OpenRouterError(result.response, retryable=True)
+        domain = agent.name.lower().removesuffix(" ai").strip()
+        return {
+            "agent": result.agent,
+            "domain": domain,
+            "tag": "Koreksi" if result.agent == "Medical AI" else "Usulan",
+            "summary": extract_summary(result.response),
+            "auditable_rationale": result.response,
+            "status": result.status,
+            "provider_used": result.provider_used,
+            "model_used": result.model_used,
+            "fallback_triggered": result.fallback_triggered,
+            "latency_ms": result.latency_ms,
+        }
+
+    def synthesize_plan(
+        self,
+        profile: dict[str, Any],
+        daily_context: dict[str, Any],
+        specialist_items: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Synthesize a final daily plan from specialist results collected incrementally."""
+        total_started_at = perf_counter()
+        by_name: dict[str, AgentResult] = {}
+        for item in specialist_items:
+            name = str(item.get("agent") or "").strip()
+            if not name:
+                continue
+            by_name[name] = AgentResult(
+                agent=name,
+                status=str(item.get("status") or "ok"),
+                response=str(item.get("auditable_rationale") or item.get("response") or ""),
+                model_used=item.get("model_used"),
+                latency_ms=item.get("latency_ms"),
+                provider_used=item.get("provider_used"),
+                fallback_triggered=bool(item.get("fallback_triggered", False)),
+            )
+        ordered = [
+            by_name[agent.name]
+            if agent.name in by_name
+            else AgentResult(agent=agent.name, status="unavailable", response=UNAVAILABLE_RATIONALE)
+            for agent in self.agents
+        ]
+        specialist_stage_ms = sum(r.latency_ms or 0 for r in ordered)
+        return self._synthesize_from_results(
+            profile,
+            daily_context,
+            ordered,
+            total_started_at=total_started_at,
+            specialist_stage_ms=specialist_stage_ms,
+        )
+
     def create_daily_plan(
         self, profile: dict[str, Any], daily_context: dict[str, Any]
     ) -> dict[str, Any]:
         total_started_at = perf_counter()
         specialist_results = self.consult_specialists(profile, daily_context)
         specialist_stage_ms = round((perf_counter() - total_started_at) * 1000)
+        return self._synthesize_from_results(
+            profile,
+            daily_context,
+            specialist_results,
+            total_started_at=total_started_at,
+            specialist_stage_ms=specialist_stage_ms,
+        )
+
+    def _synthesize_from_results(
+        self,
+        profile: dict[str, Any],
+        daily_context: dict[str, Any],
+        specialist_results: list[AgentResult],
+        *,
+        total_started_at: float,
+        specialist_stage_ms: int,
+    ) -> dict[str, Any]:
         available = [result for result in specialist_results if result.status == "ok"]
         if not available:
             reasons = "; ".join(f"{r.agent}: {r.response}" for r in specialist_results)

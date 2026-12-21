@@ -36,11 +36,11 @@ export function ProcessingScreen({
   }, [onStartDeliberation]);
 
   useEffect(() => {
-    // When both the minimum animation time has elapsed and deliberation finished, proceed
-    if (minTimerDone && !isDeliberating) {
+    // Segera masuk ke DeliberationScreen setelah animasi pembuka selesai agar user melihat tiap AI membalas bertahap.
+    if (minTimerDone) {
       const exitTimer = setTimeout(() => {
         onComplete();
-      }, 350);
+      }, 250);
       return () => clearTimeout(exitTimer);
     }
   }, [minTimerDone, isDeliberating, onComplete]);

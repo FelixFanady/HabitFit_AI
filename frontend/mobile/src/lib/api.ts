@@ -1,5 +1,10 @@
 import { personalTimes } from "./schedule";
-import type { FoodVisionResult, UserProfile, WeeklyRoutine } from "../types/habitfit";
+import type {
+  FoodVisionResult,
+  SpecialistAgentDomain,
+  UserProfile,
+  WeeklyRoutine,
+} from "../types/habitfit";
 
 /** Kosong = same-origin. Dev/preview Vite meneruskan /api ke backend lewat proxy. */
 export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL ?? "").trim().replace(/\/$/, "");
@@ -115,7 +120,21 @@ async function postJson<T>(
 
 // Backend menjalankan Medical AI, empat agen, lalu sintesis secara berurutan, jadi beri waktu cukup.
 const CONSULT_TIMEOUT_MS = 100_000;
+const AGENT_STEP_TIMEOUT_MS = 35_000;
 const VISION_TIMEOUT_MS = 60_000;
+
+export interface SingleAgentResult {
+  agent: string;
+  domain: SpecialistAgentDomain;
+  tag: string;
+  summary: string;
+  auditable_rationale: string;
+  status: string;
+  provider_used?: string;
+  model_used?: string;
+  fallback_triggered?: boolean;
+  latency_ms?: number;
+}
 
 export function runMultiAgentConsultation(
   profile: UserProfile,
@@ -125,6 +144,36 @@ export function runMultiAgentConsultation(
     token: opts.token,
     timeoutMs: CONSULT_TIMEOUT_MS,
   });
+}
+
+export function runSingleAgentConsultation(
+  agent: SpecialistAgentDomain,
+  profile: UserProfile,
+  opts: { token?: string | null; consent: boolean; medicalSafetyBoundary?: string }
+): Promise<ApiResult<SingleAgentResult>> {
+  const payload = buildBackendPayload(profile, opts.consent);
+  if (opts.medicalSafetyBoundary) {
+    (payload.daily_context as Record<string, unknown>).medical_safety_boundary =
+      opts.medicalSafetyBoundary;
+  }
+  return postJson(
+    "/api/v1/ai/consult/agent",
+    { agent, ...payload },
+    { token: opts.token, timeoutMs: AGENT_STEP_TIMEOUT_MS }
+  );
+}
+
+export function synthesizeConsultation(
+  profile: UserProfile,
+  specialistResults: SingleAgentResult[],
+  opts: { token?: string | null; consent: boolean }
+): Promise<ApiResult<Record<string, unknown>>> {
+  const payload = buildBackendPayload(profile, opts.consent);
+  return postJson(
+    "/api/v1/ai/consult/synthesize",
+    { ...payload, specialist_results: specialistResults },
+    { token: opts.token, timeoutMs: AGENT_STEP_TIMEOUT_MS }
+  );
 }
 
 const COACH_TIMEOUT_MS = 60_000;
