@@ -368,7 +368,7 @@ export function WorkoutSession({
             pose="power_up_boost"
             size={130}
             priority
-            className="pointer-events-none absolute -bottom-2 right-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
+            className="pointer-events-none absolute -bottom-2 right-0 drop-shadow-mascot"
           />
           <p className="text-[12px] font-semibold uppercase tracking-wider text-brand-orange">Fitness AI</p>
           <h2 className="mt-1 max-w-[60%] text-[22px] font-semibold leading-tight">{plan.title}</h2>
@@ -392,7 +392,7 @@ export function WorkoutSession({
           </div>
         )}
 
-        <h3 className="mt-5 text-[16px] font-semibold text-ink">Gerakan</h3>
+        <h3 className="mt-5 text-[17px] font-semibold tracking-tight text-ink">Gerakan</h3>
         <ol className="mt-3 flex flex-col gap-2.5">
           {plan.exercises.map((move, i) => (
             <li key={`${move.name}-${i}`} className="flex items-center gap-3 rounded-[24px] bg-surface px-4 py-3 shadow-card">

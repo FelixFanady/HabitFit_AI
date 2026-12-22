@@ -313,7 +313,7 @@ export function ProgressTab({
       {/* Grafik tren */}
       <FlatCard data-tour="progres-chart" className="p-5">
         <div className="mb-3">
-          <span className="text-[16px] font-semibold text-ink">Tren berat badan</span>
+          <h2 className="text-[17px] font-semibold tracking-tight text-ink">Tren berat badan</h2>
         </div>
         {weightHistory.length === 0 && (
           <p className="py-6 text-center text-[13px] text-muted">

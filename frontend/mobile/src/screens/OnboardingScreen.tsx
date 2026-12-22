@@ -236,7 +236,7 @@ export function OnboardingScreen({
                 </div>
                 <span
                   aria-hidden
-                  className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md transition-[left] duration-300 ${bmiTone.dot}`}
+                  className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-float transition-[left] duration-300 ${bmiTone.dot}`}
                   style={{ left: `${Math.max(4, Math.min(96, bmiMarkerPct))}%` }}
                 />
               </div>
@@ -306,11 +306,11 @@ export function OnboardingScreen({
             <ShibaMascot
               pose="thoughtful_protection"
               size={92}
-              className="pointer-events-none absolute -bottom-2 right-1 drop-shadow-[0_4px_8px_rgba(22,32,46,0.14)]"
+              className="pointer-events-none absolute -bottom-2 right-1 drop-shadow-mascot"
             />
             <div className="pr-24">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface text-brand-blue shadow-sm">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface text-brand-blue">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-brand-blue">
@@ -338,7 +338,7 @@ export function OnboardingScreen({
                   {profile.foodAllergies.map((item) => (
                     <span
                       key={`a-${item}`}
-                      className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-brand-orangeDark shadow-sm"
+                      className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-brand-orangeDark"
                     >
                       Bebas {item.toLowerCase()}
                     </span>
@@ -346,7 +346,7 @@ export function OnboardingScreen({
                   {profile.medicalHistory.map((item) => (
                     <span
                       key={`m-${item}`}
-                      className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-brand-red shadow-sm"
+                      className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-brand-red"
                     >
                       Pantau {item.toLowerCase()}
                     </span>
@@ -705,7 +705,7 @@ export function OnboardingScreen({
             <ShibaMascot
               pose="motivated_ready"
               size={104}
-              className="pointer-events-none absolute -bottom-2 -right-1 drop-shadow-[0_6px_12px_rgba(0,0,0,0.3)]"
+              className="pointer-events-none absolute -bottom-2 -right-1 drop-shadow-mascot"
             />
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#ADC7FF]">
               Estimasi awal
@@ -886,8 +886,8 @@ function ChipGroup({
           const isNone = opt === "Tidak ada";
           const isSelected = isNone ? selected.length === 0 : selected.includes(opt);
           const activeClass = isNone
-            ? "border-brand-green bg-brand-green text-white shadow-sm"
-            : "border-brand-orange bg-brand-orange text-white shadow-sm";
+            ? "border-brand-green bg-brand-green text-white"
+            : "border-brand-orange bg-brand-orange text-white";
           return (
             <button
               key={opt}

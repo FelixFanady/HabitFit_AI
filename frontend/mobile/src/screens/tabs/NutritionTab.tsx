@@ -126,6 +126,26 @@ export function NutritionTab({
   }, []);
   const mealsLoading = dailyMealsStatus === "loading";
 
+  // Makanan terbaru tampil paling atas. Hanya makanan yang baru ditambah saat tab terbuka
+  // yang diberi animasi masuk; daftar awal saat tab dibuka tampil langsung tanpa animasi.
+  const loggedNewestFirst = [...loggedMeals].reverse();
+  // Kelas animasi tetap menempel pada makanan baru; CSS animation hanya berjalan sekali saat
+  // elemennya pertama kali dipasang (key = id), jadi re-render tidak memutarnya ulang.
+  const initialMealIds = useRef<Set<string> | null>(null);
+  if (initialMealIds.current === null) {
+    initialMealIds.current = new Set(loggedMeals.map((m) => m.id));
+  }
+  const loggedBoxRef = useRef<HTMLDivElement | null>(null);
+  const newestMealId = loggedMeals[loggedMeals.length - 1]?.id;
+  const prevNewestId = useRef(newestMealId);
+  useEffect(() => {
+    if (newestMealId && newestMealId !== prevNewestId.current) {
+      // Gulir kotak ke atas supaya makanan yang baru masuk langsung terlihat.
+      loggedBoxRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    prevNewestId.current = newestMealId;
+  }, [newestMealId]);
+
   // Ganti teks langkah selama analisis agar pengguna tahu proses sedang berjalan.
   useEffect(() => {
     if (!scanning) return;
@@ -313,18 +333,28 @@ export function NutritionTab({
       {/* Tercatat */}
       <section data-tour="nutri-logged" className="flex flex-col gap-3">
         <SectionTitle title={`Tercatat Hari Ini (${loggedMeals.length})`} />
-        {loggedMeals.length === 0 && (
-          <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] text-muted shadow-card">
-            Belum ada makanan tercatat hari ini.
-          </p>
-        )}
+        {/* Satu kotak dengan tinggi tetap (muat 3 makanan); sisanya di-scroll di dalam kotak.
+            3 baris x 68px + 2 celah x 10px + padding 2 x 10px = 244px. */}
+        <div
+          role="region"
+          aria-label="Daftar makanan tercatat hari ini"
+          tabIndex={loggedMeals.length > 3 ? 0 : undefined}
+          ref={loggedBoxRef}
+          className="h-[244px] overflow-y-auto overscroll-contain rounded-[24px] bg-surface p-2.5 shadow-card"
+        >
+          {loggedMeals.length === 0 ? (
+            <p className="flex h-full items-center justify-center px-6 text-center text-[15px] text-muted">
+              Belum ada makanan tercatat hari ini.
+            </p>
+          ) : (
         <div className="flex flex-col gap-2.5">
-          {loggedMeals.map((meal) => {
+          {loggedNewestFirst.map((meal) => {
             const safety = SAFETY_STYLE[meal.safetyStatus];
+            const isNew = !initialMealIds.current?.has(meal.id);
             return (
+              <div key={meal.id} className={isNew ? "meal-enter" : undefined}>
               <div
-                key={meal.id}
-                className="flex items-center gap-3.5 rounded-[24px] bg-surface px-4 py-3.5 shadow-card"
+                className={`flex items-center gap-3.5 rounded-[16px] bg-canvas px-4 py-3.5${isNew ? " meal-enter-card" : ""}`}
               >
                 <IconDot className="h-10 w-10 bg-brand-orangeTint text-brand-orange">
                   <Utensils className="h-[18px] w-[18px]" />
@@ -349,31 +379,35 @@ export function NutritionTab({
                   type="button"
                   aria-label={`Hapus ${meal.name}`}
                   onClick={() => onRemoveMeal(meal.id)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas text-muted hover:text-brand-red"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-muted hover:text-brand-red"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
+              </div>
             );
           })}
+        </div>
+          )}
         </div>
       </section>
 
       {/* Disarankan Nutrition AI */}
       <section data-tour="nutri-suggest" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">Disarankan Nutrition AI</h2>
-            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
+        <SectionTitle
+          title="Disarankan Nutrition AI"
+          subtitle={
+            <span className="flex items-center gap-1">
               <Sparkles className="h-3.5 w-3.5 text-brand-green" aria-hidden />
               {mealsLoading
                 ? "Menyusun menu hari ini..."
                 : dailyMealsFresh
                   ? "Menu baru setiap hari"
                   : "Menu dari rencanamu"}
-            </p>
-          </div>
-          {onEnsureDailyMeals && suggestedMeals.length > 0 && (
+            </span>
+          }
+          trailing={
+          onEnsureDailyMeals && suggestedMeals.length > 0 && (
             <button
               type="button"
               onClick={() => onEnsureDailyMeals(true)}
@@ -384,8 +418,9 @@ export function NutritionTab({
               <RefreshCw className={`h-3.5 w-3.5 ${mealsLoading ? "animate-spin" : ""}`} aria-hidden />
               Menu lain
             </button>
-          )}
-        </div>
+          )
+          }
+        />
         {dailyMealsStatus === "error" && (
           <p className="-mt-1 text-[12px] text-brand-orangeDark">
             Menu hari ini belum bisa dibuat AI. {suggestedMeals.length > 0 ? "Menampilkan menu dari rencanamu." : ""}
@@ -513,7 +548,7 @@ export function NutritionTab({
                 <Camera className="h-5 w-5" />
               </IconDot>
               <div className="min-w-0">
-                <h2 className="text-[16px] font-semibold text-ink">Scan Foto AI</h2>
+                <h2 className="text-[17px] font-semibold tracking-tight text-ink">Scan Foto AI</h2>
                 <p className="mt-0.5 text-[13px] leading-snug text-muted">
                   Foto makananmu, AI memperkirakan kalori dan gizi, lalu memeriksa keamanannya untukmu.
                 </p>
@@ -792,7 +827,7 @@ function PantryPlanner({
               <ChefHat className="h-5 w-5" />
             </IconDot>
             <div className="min-w-0">
-              <h2 className="text-[16px] font-semibold text-ink">Siapkan Menu</h2>
+              <h2 className="text-[17px] font-semibold tracking-tight text-ink">Siapkan Menu</h2>
               <p className="mt-0.5 text-[13px] leading-snug text-muted">
                 Foto isi kulkas atau ketik bahannya, AI carikan menu yang bisa kamu masak.
               </p>
@@ -1451,7 +1486,7 @@ function Sheet({
         <div className="sticky top-0 z-10 -mx-5 bg-surface px-5 pb-3 pt-3">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden" />
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-[17px] font-semibold text-ink">{title}</h3>
+            <h3 className="text-[17px] font-semibold tracking-tight text-ink">{title}</h3>
             <button
               type="button"
               aria-label="Tutup"

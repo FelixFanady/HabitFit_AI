@@ -166,7 +166,7 @@ export function HomeTour({
             pose={step.pose}
             size={112}
             priority
-            className="pointer-events-none absolute -top-[72px] right-3 drop-shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
+            className="pointer-events-none absolute -top-[72px] right-3 drop-shadow-mascot"
           />
           <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-orange">
             {index + 1} dari {steps.length}

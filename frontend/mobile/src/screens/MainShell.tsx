@@ -401,7 +401,7 @@ export function MainShell({
           type="button"
           onClick={() => setChatOpen(true)}
           aria-label="Tanya HabitFit AI"
-          className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 items-center gap-2 rounded-full bg-brand-orange px-4 text-[13px] font-semibold text-white shadow-lg active:bg-brand-orangeDark"
+          className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 items-center gap-2 rounded-full bg-brand-orange px-4 text-[13px] font-semibold text-white shadow-float active:bg-brand-orangeDark"
         >
           <MessageCircle className="h-5 w-5" />
           <span>Tanya AI</span>
@@ -410,7 +410,7 @@ export function MainShell({
 
       {/* Navigation bar berbentuk pill yang mengambang 16px di atas dasar layar (atau di atas home indicator iPhone). */}
       <nav className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 w-full max-w-md -translate-x-1/2 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))]">
-        <div className="pointer-events-auto relative grid h-16 grid-cols-5 rounded-full bg-surface/90 px-1.5 shadow-[0_12px_32px_-10px_rgba(22,32,46,0.28),0_0_0_1px_rgba(22,32,46,0.04)] backdrop-blur-md">
+        <div className="pointer-events-auto relative grid h-16 grid-cols-5 rounded-full bg-surface/90 px-1.5 shadow-float backdrop-blur-md">
           {/* Indikator pill yang bergeser ke tab aktif. */}
           <div
             aria-hidden

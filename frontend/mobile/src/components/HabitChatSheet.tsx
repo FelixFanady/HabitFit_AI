@@ -385,7 +385,7 @@ export function HabitChatSheet({
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="text-[15px] font-bold text-ink">Tanya HabitFit AI</h2>
+                <h2 className="text-[20px] font-semibold tracking-tight text-ink">Tanya HabitFit AI</h2>
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-brand-blueTint px-2 py-0.5 text-[10px] font-semibold text-brand-blue">
                   <Sparkles className="h-2.5 w-2.5" />
                   RAG
@@ -428,7 +428,7 @@ export function HabitChatSheet({
                 className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm ${
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-card ${
                     isUser
                       ? "rounded-br-sm bg-brand-orange text-white"
                       : msg.blocked
@@ -462,7 +462,7 @@ export function HabitChatSheet({
 
           {processingQueue && (
             <div className="flex items-start">
-              <div className="rounded-2xl rounded-bl-sm bg-surface px-4 py-3 shadow-sm">
+              <div className="rounded-2xl rounded-bl-sm bg-surface px-4 py-3 shadow-card">
                 {retryAttempt > 1 ? (
                   <div className="flex items-center gap-2 text-[12px] font-medium text-brand-orange">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />

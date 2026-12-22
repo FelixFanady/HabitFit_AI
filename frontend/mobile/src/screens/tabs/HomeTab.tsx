@@ -137,7 +137,7 @@ export function HomeTab({
             </span>
           </div>
           <div className="min-w-0">
-            <p className="text-[17px] font-semibold text-ink">
+            <p className="text-[17px] font-semibold tracking-tight text-ink">
               Asupan {calPct}% dari target
             </p>
             <p className="text-[13px] text-muted">
@@ -182,7 +182,7 @@ export function HomeTab({
             pose={poseForGoal(goalPercent)}
             size={150}
             priority
-            className="absolute -bottom-1 right-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.3)]"
+            className="absolute -bottom-1 right-0 drop-shadow-mascot"
           />
           <span className="relative inline-flex rounded-lg bg-brand-orange px-2.5 py-1 text-[12px] font-medium">
             Kurang {remainingKg} kg lagi
@@ -257,7 +257,7 @@ export function HomeTab({
               type="button"
               aria-label={`Tandai selesai: ${nextAgenda.title}`}
               onClick={() => onToggleAgenda(nextAgenda.id)}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-brand-orange px-4 text-[12px] font-semibold text-white shadow-sm active:bg-brand-orangeDark"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-brand-orange px-4 text-[12px] font-semibold text-white active:bg-brand-orangeDark"
             >
               <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden />
               Selesai

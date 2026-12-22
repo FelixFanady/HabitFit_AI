@@ -81,6 +81,13 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       globals: true,
       include: ["src/**/*.test.{ts,tsx}"],
+      // Node 25+ punya localStorage bawaan yang menimpa milik jsdom dan bernilai kosong tanpa
+      // --localstorage-file, sehingga tes yang memakai localStorage gagal. Matikan agar jsdom yang dipakai.
+      // Flag ini juga dikenali Node 22 (dipakai CI), jadi aman di kedua versi.
+      poolOptions: {
+        forks: { execArgv: ["--no-experimental-webstorage"] },
+        threads: { execArgv: ["--no-experimental-webstorage"] },
+      },
     },
   };
 });

@@ -23,7 +23,12 @@ export default {
       },
       boxShadow: {
         card: "0 1px 2px rgba(22,32,46,0.04), 0 8px 24px -12px rgba(22,32,46,0.10)",
-        nav: "0 -8px 30px -12px rgba(22,32,46,0.18)",
+        // Elemen yang melayang di atas konten: tombol Tanya AI, bottom nav, knob slider, ikon orbit.
+        float: "0 2px 6px rgba(22,32,46,0.08), 0 12px 28px -8px rgba(22,32,46,0.28)",
+      },
+      // Bayangan maskot Shiba (gambar PNG/WebP transparan), sama di semua layar.
+      dropShadow: {
+        mascot: "0 6px 10px rgba(22,32,46,0.22)",
       },
       // `scale` ikut dianimasikan supaya efek tekan tombol (index.css) tetap halus pada tombol transition-colors.
       transitionProperty: {

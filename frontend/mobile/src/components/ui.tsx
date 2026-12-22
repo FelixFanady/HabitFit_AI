@@ -28,19 +28,28 @@ export function FlatCard({
   );
 }
 
-/** Judul bagian + tautan bergaris bawah di kanan ("Lihat semua"). */
+/** Judul bagian + tautan bergaris bawah di kanan ("Lihat semua"), subjudul opsional,
+ *  atau isi kanan bebas (`trailing`, mis. badge atau tombol). */
 export function SectionTitle({
   title,
+  subtitle,
+  trailing,
   actionLabel,
   onAction,
 }: {
-  title: string;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  trailing?: React.ReactNode;
   actionLabel?: string;
   onAction?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <h2 className="text-[17px] font-semibold tracking-tight text-ink">{title}</h2>
+    <div className="flex items-center justify-between gap-2">
+      <div className="min-w-0">
+        <h2 className="text-[17px] font-semibold tracking-tight text-ink">{title}</h2>
+        {subtitle && <div className="mt-0.5 text-[13px] text-muted">{subtitle}</div>}
+      </div>
+      {trailing}
       {actionLabel && (
         <button
           type="button"

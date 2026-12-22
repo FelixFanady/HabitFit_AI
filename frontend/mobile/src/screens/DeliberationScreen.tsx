@@ -109,7 +109,7 @@ function AgentMessageCard({
           <ShibaMascot
             pose="approved_thumbs_up"
             size={76}
-            className="pointer-events-none absolute -bottom-2 right-0 opacity-95 drop-shadow-[0_4px_10px_rgba(0,0,0,0.3)]"
+            className="pointer-events-none absolute -bottom-2 right-0 opacity-95 drop-shadow-mascot"
           />
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ADC7FF]">
@@ -310,7 +310,7 @@ export function DeliberationScreen({
           )}
           {isDeliberating ? "DISKUSI AKTIF" : "DELIBERASI SELESAI"}
         </span>
-        <div className="flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted shadow-sm">
+        <div className="flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted">
           <RefreshCw className={`h-3 w-3 ${isDeliberating ? "animate-spin text-brand-orange" : "text-brand-green"}`} />
           <span className="tabular-nums">
             {isDeliberating ? `${doneCount}/5 AI selesai` : "5/5 AI selesai"}
@@ -322,7 +322,7 @@ export function DeliberationScreen({
         <span className="text-[11px] font-bold uppercase tracking-widest text-brand-orange">
           DISKUSI AGEN
         </span>
-        <h1 className="mt-1 text-[22px] font-bold leading-7 tracking-tight text-ink">
+        <h1 className="mt-1 text-[28px] font-semibold leading-8 tracking-tight text-ink">
           {isDeliberating
             ? "Lima pendamping AI sedang menyusun rencanamu"
             : "Rencana siap dari diskusi lima AI"}

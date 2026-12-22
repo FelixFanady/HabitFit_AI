@@ -128,7 +128,7 @@ export function ProcessingScreen({
                   className="absolute"
                 >
                   {/* Counter-rotate the badge content so icons stay upright */}
-                  <div className="agent-orbit-counter-rotate flex h-12 w-12 items-center justify-center rounded-full border-2 border-white shadow-md ring-2 ring-black/5 overflow-hidden">
+                  <div className="agent-orbit-counter-rotate flex h-12 w-12 items-center justify-center rounded-full border-2 border-white shadow-float ring-2 ring-black/5 overflow-hidden">
                     <div className={`flex h-full w-full items-center justify-center ${s.bgClass}`}>
                       {s.icon}
                     </div>
@@ -140,7 +140,7 @@ export function ProcessingScreen({
 
           {/* Central Hub with Heartbeat - Put this AFTER orbit container so it is above */}
           <div
-            className="agent-heartbeat-node z-10 flex h-[112px] w-[112px] items-center justify-center rounded-full border-2 border-[#F2683C] bg-white shadow-sm"
+            className="agent-heartbeat-node z-10 flex h-[112px] w-[112px] items-center justify-center rounded-full border-2 border-[#F2683C] bg-white shadow-float"
           >
             <ShibaMascot pose="conducting_orbs" size={94} priority />
           </div>

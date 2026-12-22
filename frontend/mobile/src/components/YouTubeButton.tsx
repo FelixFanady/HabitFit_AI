@@ -112,7 +112,7 @@ function VideoSheet({ query, onClose }: { query: string; onClose: () => void }) 
         className="max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] bg-surface pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink sm:rounded-[28px]"
       >
         <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
-          <h3 className="min-w-0 truncate text-[16px] font-semibold">Video tutorial</h3>
+          <h3 className="min-w-0 truncate text-[17px] font-semibold tracking-tight">Video tutorial</h3>
           <button
             type="button"
             aria-label="Tutup video"

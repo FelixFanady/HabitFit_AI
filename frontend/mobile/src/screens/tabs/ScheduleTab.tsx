@@ -285,9 +285,9 @@ export function ScheduleTab({
       {/* Kalender: strip pekan, bisa dibuka menjadi sebulan */}
       <FlatCard data-tour="jadwal-calendar" className="p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate pl-1 text-[16px] font-semibold text-ink">
+          <h2 className="min-w-0 truncate pl-1 text-[17px] font-semibold tracking-tight text-ink">
             {MONTHS[headerDate.getMonth()]} {headerDate.getFullYear()}
-          </span>
+          </h2>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
@@ -353,16 +353,16 @@ export function ScheduleTab({
 
       {/* Jadwal hari terpilih: isi utama, tampil penuh tanpa scroll di dalam */}
       <section data-tour="jadwal-day" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[17px] font-semibold tracking-tight text-ink">
-            {isToday ? "Hari ini" : selectedWeekday}, {selected.getDate()} {MONTHS[selected.getMonth()]}
-          </h2>
-          {isToday && agendaRows.length > 0 && (
+        <SectionTitle
+          title={`${isToday ? "Hari ini" : selectedWeekday}, ${selected.getDate()} ${MONTHS[selected.getMonth()]}`}
+          trailing={
+          isToday && agendaRows.length > 0 && (
             <span className="shrink-0 rounded-full bg-brand-greenTint px-2.5 py-1 text-[11px] font-semibold text-brand-green">
               {doneCount}/{agendaRows.length} selesai
             </span>
-          )}
-        </div>
+          )
+          }
+        />
         {rows.length === 0 ? (
           <p className="rounded-[24px] bg-surface px-4 py-4 text-[13px] leading-relaxed text-muted shadow-card">
             {isTodayOrFuture
@@ -512,15 +512,17 @@ export function ScheduleTab({
 
       {/* Saran 5 AI: chip kata kunci, ketuk untuk penjelasan */}
       <section data-tour="jadwal-ai" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[17px] font-semibold tracking-tight text-ink">Saran dari 5 AI</h2>
-          {aiPlan && (
-            <span className="flex items-center gap-1 text-[12px] text-muted">
-              <Sparkles className="h-3.5 w-3.5 text-brand-orange" aria-hidden />
-              {sourceLabel}
-            </span>
-          )}
-        </div>
+        <SectionTitle
+          title="Saran dari 5 AI"
+          trailing={
+            aiPlan && (
+              <span className="flex shrink-0 items-center gap-1 text-[13px] text-muted">
+                <Sparkles className="h-3.5 w-3.5 text-brand-orange" aria-hidden />
+                {sourceLabel}
+              </span>
+            )
+          }
+        />
         {aiPlan ? (
           <div role="region" aria-label="Saran dari 5 AI" className={CAROUSEL}>
             {AGENT_SUGGESTIONS.map((item) => {
@@ -651,7 +653,7 @@ function BottomSheet({
       >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border sm:hidden" />
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-[17px] font-semibold text-ink">{title}</h3>
+          <h3 className="text-[17px] font-semibold tracking-tight text-ink">{title}</h3>
           <button
             type="button"
             aria-label="Tutup"

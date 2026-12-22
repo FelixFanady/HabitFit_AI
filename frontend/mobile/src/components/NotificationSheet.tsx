@@ -116,7 +116,7 @@ export function NotificationSheet({
           <ShibaMascot
             pose={active ? "cheering_megaphone" : "friendly_greeting"}
             size={96}
-            className="pointer-events-none absolute -bottom-3 right-1 drop-shadow-[0_6px_10px_rgba(0,0,0,0.25)]"
+            className="pointer-events-none absolute -bottom-3 right-1 drop-shadow-mascot"
           />
           <div className="flex items-center gap-3 pr-24">
             <span
